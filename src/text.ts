@@ -1,6 +1,9 @@
 import { lang } from './shared/i18n';
 
 const en = {
+  mode: 'Where', mode_onsite: 'On site', mode_online: 'Online', mode_hybrid: 'On site and online', meetingLink: 'Meeting link', meetingHelp: 'The Teams, Zoom or Meet link. Must start with https://',
+  joinCall: 'Join the call', checkInBtn: 'Check in', pinHelp: 'Type the 6-digit code shown on the trainer\'s screen.', pinWrong: 'That code is not right. Check the screen and try again.',
+  checkedInOk: 'You are checked in.', byCode: 'code', orType: 'Or type this code in Training:', pinScreenHelp: 'People on a computer go to Training > My training and press Check in. The code changes every minute.',
   startLearning: 'Start', certificate: 'Certificate', triesWord: 'tries', openReading: 'Open the reading', openVideo: 'Watch the video', takeQuiz: 'Take the quiz',
   learnHelp: 'Read or watch the material, then take the quiz. The quiz is marked straight away, and a pass finishes this course for you.', learnNoQuiz: 'Open the material. The Training Team records your result.',
   quiz: 'Quiz', pickAllRight: 'tick every right answer', quizHelp: 'Answer every question, then hand in. You need {p}% to pass.', handIn: 'Hand in',
@@ -71,6 +74,9 @@ const en = {
 };
 type Dict = typeof en;
 const th: Dict = {
+  mode: 'รูปแบบ', mode_onsite: 'ในสถานที่', mode_online: 'ออนไลน์', mode_hybrid: 'ในสถานที่และออนไลน์', meetingLink: 'ลิงก์ประชุม', meetingHelp: 'ลิงก์ Teams, Zoom หรือ Meet ต้องขึ้นต้นด้วย https://',
+  joinCall: 'เข้าร่วมการประชุม', checkInBtn: 'เช็คอิน', pinHelp: 'พิมพ์รหัส 6 หลักที่แสดงบนหน้าจอของวิทยากร', pinWrong: 'รหัสไม่ถูกต้อง ตรวจดูหน้าจอแล้วลองอีกครั้ง',
+  checkedInOk: 'เช็คอินแล้ว', byCode: 'รหัส', orType: 'หรือพิมพ์รหัสนี้ในระบบฝึกอบรม:', pinScreenHelp: 'ผู้ที่ใช้คอมพิวเตอร์ไปที่ ฝึกอบรม > การอบรมของฉัน แล้วกด เช็คอิน รหัสเปลี่ยนทุกนาที',
   startLearning: 'เริ่ม', certificate: 'ใบประกาศ', triesWord: 'ครั้ง', openReading: 'เปิดเอกสาร', openVideo: 'ดูวิดีโอ', takeQuiz: 'ทำแบบทดสอบ',
   learnHelp: 'อ่านหรือดูเนื้อหา แล้วทำแบบทดสอบ ระบบตรวจทันที และถ้าผ่านถือว่าอบรมหลักสูตรนี้เสร็จ', learnNoQuiz: 'เปิดเนื้อหา ทีมฝึกอบรมจะบันทึกผลให้',
   quiz: 'แบบทดสอบ', pickAllRight: 'เลือกทุกคำตอบที่ถูก', quizHelp: 'ตอบทุกข้อแล้วส่ง ต้องได้ {p}% จึงผ่าน', handIn: 'ส่งคำตอบ',

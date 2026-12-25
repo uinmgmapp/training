@@ -82,3 +82,5 @@ tr.r{cursor:pointer}
 @media print{.printdoc.cert{padding:0}.certbox{border:3px double #000;padding:28mm 18mm;text-align:center;min-height:150mm;display:grid;align-content:center;gap:6mm}
   .certk{font-size:26px;font-weight:600;letter-spacing:.04em}.certs{font-size:13px}.certn{font-size:24px;font-weight:600}.certc{font-size:17px;font-weight:500}
   .certf{margin-top:12mm;display:flex;justify-content:space-between;font-size:12px}}
+.bigpin{font:600 56px/1.1 var(--f-mono);letter-spacing:.08em}
+input.pin{font:600 28px var(--f-mono);letter-spacing:.3em;text-align:center;padding:8px;border:1px solid var(--line);border-radius:8px;width:100%;max-width:260px}

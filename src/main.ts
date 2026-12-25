@@ -186,7 +186,7 @@ function mineView() {
       asgs.some((a) => a.course_id === c.id && a.employee_id === myId() && a.status === 'done') ? h('span', { class: 'pill grn' }, tx('res_passed')) : null,
       h('button', { class: 'btn sm', onclick: () => { learnOpen = c; render(); } }, tx('startLearning'))))), { flush: true }) : null,
     ms.length ? card(tx('mySessions'), h('ul', { class: 'list' }, ms.map(({ p, s: x }) => h('li', null, h('div', { class: 'grow' }, h('div', null, h('b', null, cTitle(x)), ` · ${dt(x.starts_at)}`),
-      h('div', { class: 'xs mut' }, [x.place, x.site_name, x.trainer].filter(Boolean).join(' · '))), p.result ? h('span', { class: 'pill' }, tx(('res_' + p.result) as TKey)) : p.checked_in_at ? h('span', { class: 'pill grn' }, tx('inWord')) : sesPill(x)))), { flush: true }) : null,
+      h('div', { class: 'xs mut' }, [x.place, x.site_name, x.trainer].filter(Boolean).join(' · '))), ...joinBtns(x, p), p.result ? h('span', { class: 'pill' }, tx(('res_' + p.result) as TKey)) : p.checked_in_at ? h('span', { class: 'pill grn' }, tx('inWord')) : sesPill(x)))), { flush: true }) : null,
     card(`${tx('toDo')} (${open.length})`, asgList(open, { who: false }), { flush: true }),
     card(`${tx('history')} (${done.length})`, asgList(done, { who: false }), { flush: true }),
     card(tx('myLicences'), licList(lics.filter((l) => l.employee_id === myId()), false), { flush: true, acts: [h('button', { class: 'btn sm p', onclick: () => editLic() }, '+ ' + tx('addMyLicence'))] })];
@@ -535,7 +535,7 @@ function editLic(l?: Lic, renews?: Lic) {
 // ---------- sessions ----------
 type Ses = { id: string; ref: string; course_id: string; course_code: string; course_title: string; course_title_th: string | null; pass_mark: number | null;
   starts_at: string; ends_at: string; place: string | null; site_id: string | null; site_name: string | null; trainer_id: string | null; trainer_name: string | null; trainer: string | null;
-  capacity: number | null; status: 'planned' | 'done' | 'cancelled'; note: string | null; people_n: number; checked_n: number };
+  capacity: number | null; status: 'planned' | 'done' | 'cancelled'; note: string | null; people_n: number; checked_n: number; mode: 'onsite' | 'online' | 'hybrid'; meeting_link: string | null };
 type SesP = { session_id: string; employee_id: string; employee_no: string | null; full_name: string; position: string | null; unit_name: string | null; invited: boolean;
   checked_in_at: string | null; check_in_how: string | null; result: string | null; score: number | null; needs_it: boolean };
 type Site = { id: string; code: string; name: string };
@@ -547,14 +547,32 @@ const dt = (iso: string) => fmtDateTime(iso, lang);
 const sesPill = (s: Ses) => h('span', { class: `pill ${s.status === 'done' ? 'grn' : s.status === 'cancelled' ? '' : s.starts_at <= nowIso() && s.ends_at >= nowIso() ? 'amb' : ''}` },
   s.status === 'planned' ? (s.starts_at <= nowIso() && s.ends_at >= nowIso() ? tx('ss_now') : s.ends_at < nowIso() ? tx('ss_toClose') : tx('ss_planned')) : tx(('ss_' + s.status) as TKey));
 const mySes = () => sesP.filter((p) => p.employee_id === myId()).map((p) => ({ p, s: sess.find((s) => s.id === p.session_id) })).filter((x): x is { p: SesP; s: Ses } => Boolean(x.s && x.s.status !== 'cancelled'));
+const inWindow = (s: Ses) => s.status === 'planned' && Date.parse(s.starts_at) - 30 * 60e3 <= Date.now() && Date.parse(s.ends_at) >= Date.now();
+const safeLink = (u: string | null) => (u && /^https:\/\//i.test(u) ? u : null);
+function joinBtns(s: Ses, p?: SesP) {
+  if (!inWindow(s)) return [];
+  return [safeLink(s.meeting_link) && s.mode !== 'onsite' ? h('a', { class: 'btn sm', href: safeLink(s.meeting_link)!, target: '_blank', rel: 'noopener noreferrer' }, tx('joinCall')) : null,
+    !p?.checked_in_at ? h('button', { class: 'btn sm p', onclick: () => pinCheckIn(s) }, tx('checkInBtn')) : null];
+}
+/** Check in by typing the 6-digit code on the trainer's screen. */
+function pinCheckIn(s: Ses) {
+  const pin = h('input', { inputmode: 'numeric', autocomplete: 'one-time-code', maxlength: 6, pattern: '[0-9]{6}', required: true, class: 'pin', placeholder: '000000' }) as HTMLInputElement;
+  const { close } = sheet(`${tx('checkInBtn')} · ${cTitle(s)}`, [h('div', { class: 'mut sm' }, tx('pinHelp')), pin], [h('button', { type: 'submit', class: 'btn p' }, tx('checkInBtn'))], async () => {
+    try { const r = await rpc<{ ok: boolean }>('trn_check_in_pin', { p_session: s.id, p_pin: pin.value });
+      if (!r.ok) { toast(tx('pinWrong'), 'err'); pin.select(); return; }
+      close(); toast(tx('checkedInOk')); await refresh(); } catch { /* shown */ }
+  });
+  pin.focus();
+}
 const toClose = () => (isTeam() ? sess.filter((s) => s.status === 'planned' && s.ends_at < nowIso()) : []);
 
 function sesList(list: Ses[]) {
   if (!list.length) return h('div', { class: 'empty' }, tx('noSessions'));
-  return h('ul', { class: 'list' }, list.map((s) => h('li', { class: isTeam() ? 'r' : '', onclick: isTeam() ? () => { sesOpen = s; tab = 'sessions'; courseOpen = null; render(); } : undefined },
+  return h('ul', { class: 'list' }, list.map((s) => h('li', { class: isTeam() ? 'r' : '', onclick: isTeam() ? (e: Event) => { if (['A', 'BUTTON'].includes((e.target as HTMLElement).tagName)) return; sesOpen = s; tab = 'sessions'; courseOpen = null; render(); } : undefined },
     h('div', { class: 'grow' },
       h('div', null, h('span', { class: 'ref' }, s.ref), ' ', h('b', null, cTitle(s)), ` · ${dt(s.starts_at)}`),
-      h('div', { class: 'xs mut' }, [s.place, s.site_name, s.trainer, `${s.people_n}${s.capacity ? '/' + s.capacity : ''} ${tx('peopleWord')}`, s.checked_n ? `${s.checked_n} ${tx('checkedWord')}` : null].filter(Boolean).join(' · '))),
+      h('div', { class: 'xs mut' }, [s.mode !== 'onsite' ? tx(('mode_' + s.mode) as TKey) : null, s.place, s.site_name, s.trainer, `${s.people_n}${s.capacity ? '/' + s.capacity : ''} ${tx('peopleWord')}`, s.checked_n ? `${s.checked_n} ${tx('checkedWord')}` : null].filter(Boolean).join(' · '))),
+    ...(() => { const me1 = sesP.find((p) => p.session_id === s.id && p.employee_id === myId()); return me1 ? joinBtns(s, me1) : []; })(),
     sesPill(s))));
 }
 
@@ -574,10 +592,11 @@ function sessionView(s: Ses) {
   const open = s.status === 'planned';
   const started = s.starts_at <= nowIso();
   const rows: [string, string | null][] = [[tx('course'), `${s.course_code} · ${cTitle(s)}`], [tx('when'), `${dt(s.starts_at)} – ${fmtDateTime(s.ends_at, lang).slice(-5)}`],
-    [tx('place'), [s.place, s.site_name].filter(Boolean).join(' · ') || null], [tx('trainerWho'), s.trainer], [tx('capacity'), s.capacity ? String(s.capacity) : null], [tx('note'), s.note]];
+    [tx('mode'), tx(('mode_' + s.mode) as TKey)], [tx('meetingLink'), s.meeting_link], [tx('place'), [s.place, s.site_name].filter(Boolean).join(' · ') || null], [tx('trainerWho'), s.trainer], [tx('capacity'), s.capacity ? String(s.capacity) : null], [tx('note'), s.note]];
   return [
     h('div', { class: 'filters' }, h('button', { class: 'btn', onclick: () => { sesOpen = null; render(); } }, '← ' + tx('sessions')),
       open ? h('button', { class: 'btn p', onclick: () => showQr(s) }, '▣ ' + tx('showQr')) : null,
+      open && safeLink(s.meeting_link) && s.mode !== 'onsite' ? h('a', { class: 'btn', href: safeLink(s.meeting_link)!, target: '_blank', rel: 'noopener noreferrer' }, tx('joinCall')) : null,
       open ? h('button', { class: 'btn', onclick: () => inviteNeeds(s) }, tx('inviteNeeds')) : null,
       open ? h('button', { class: 'btn', onclick: () => invitePick(s) }, '+ ' + tx('invitePeople')) : null,
       open ? h('button', { class: 'btn', onclick: () => editSession(s) }, t('edit')) : null,
@@ -587,7 +606,7 @@ function sessionView(s: Ses) {
     card(null, h('dl', { class: 'dl' }, rows.filter(([, v]) => v).flatMap(([a, b]) => [h('dt', null, a), h('dd', null, b as string)]))),
     card(`${tx('attendees')} (${ps.length}) · ${ps.filter((p) => p.checked_in_at).length} ${tx('checkedWord')}`, ps.length ? h('ul', { class: 'list' }, ps.map((p) => h('li', null,
       h('div', { class: 'grow' }, h('div', null, h('b', null, p.full_name), p.unit_name ? ` · ${p.unit_name}` : '', !p.invited ? [' ', h('span', { class: 'pill' }, tx('walkIn'))] : null),
-        h('div', { class: 'xs mut' }, [p.checked_in_at ? `${tx('inAt')} ${fmtDateTime(p.checked_in_at, lang).slice(-5)} (${tx(p.check_in_how === 'qr' ? 'byQr' : 'byTrainer')})` : tx('notIn'),
+        h('div', { class: 'xs mut' }, [p.checked_in_at ? `${tx('inAt')} ${fmtDateTime(p.checked_in_at, lang).slice(-5)} (${tx(p.check_in_how === 'qr' ? 'byQr' : p.check_in_how === 'code' ? 'byCode' : 'byTrainer')})` : tx('notIn'),
           p.result ? tx(('res_' + p.result) as TKey) + (p.score != null ? ` ${p.score}%` : '') : null, !p.needs_it && !p.result ? tx('notNeeded') : null].filter(Boolean).join(' · '))),
       open ? h('button', { class: p.checked_in_at ? 'btn sm' : 'btn sm p', onclick: () => markPresent(s, p.employee_id, !p.checked_in_at) }, p.checked_in_at ? tx('unmark') : tx('markPresent')) : null,
       open && !p.checked_in_at ? h('button', { class: 'btn sm ghost', title: tx('uninvite'), onclick: () => uninvite(s, p.employee_id) }, '×') : null))) : h('div', { class: 'empty' }, tx('noAttendees')), { flush: true }),
@@ -606,13 +625,18 @@ function editSession(s?: Ses, courseId?: string) {
   const tname = h('input', { value: s?.trainer_name ?? '', placeholder: tx('trainerNameHint') }) as HTMLInputElement;
   const cap = h('input', { type: 'number', min: 1, value: s?.capacity ?? '' }) as HTMLInputElement;
   const note = h('input', { value: s?.note ?? '' }) as HTMLInputElement;
+  const mode = h('select', null, ['onsite', 'online', 'hybrid'].map((m) => opt(m, tx(('mode_' + m) as TKey), m === (s?.mode ?? 'onsite')))) as HTMLSelectElement;
+  const link = h('input', { type: 'url', value: s?.meeting_link ?? '', placeholder: 'https://' }) as HTMLInputElement;
+  const fLink = field(tx('meetingLink'), link, { help: tx('meetingHelp') });
+  const syncMode = () => { fLink.hidden = mode.value === 'onsite'; link.required = mode.value !== 'onsite'; };
+  mode.addEventListener('change', syncMode); syncMode();
   const { close } = sheet(s ? `${t('edit')} · ${s.ref}` : tx('newSession'), [h('div', { class: 'fg' }, field(tx('course'), course), field(tx('startsAt'), start), field(tx('endsAt'), end),
-    field(tx('place'), place), field(tx('site'), site), field(tx('trainerWho'), trainer), field(tx('trainerName'), tname), field(tx('capacity'), cap, { help: tx('capacityHelp') }), field(tx('note'), note))] as Node[],
+    field(tx('mode'), mode), fLink, field(tx('place'), place), field(tx('site'), site), field(tx('trainerWho'), trainer), field(tx('trainerName'), tname), field(tx('capacity'), cap, { help: tx('capacityHelp') }), field(tx('note'), note))] as Node[],
   [h('button', { type: 'submit', class: 'btn p' }, t('save'))], async () => {
     if (!(await ensureMfa(root, render))) return;
     try {
       const r = await rpc<Ses>('trn_session_save', { p: { id: s?.id ?? '', course_id: course.value, starts_at: toIso(start.value), ends_at: toIso(end.value), place: place.value, site_id: site.value,
-        trainer_id: trainer.value, trainer_name: trainer.value ? '' : tname.value, capacity: cap.value, note: note.value } });
+        trainer_id: trainer.value, trainer_name: trainer.value ? '' : tname.value, capacity: cap.value, note: note.value, mode: mode.value, meeting_link: mode.value === 'onsite' ? '' : link.value } });
       close(); toast(tx('saved')); await loadAll(); tab = 'sessions'; courseOpen = null; sesOpen = sess.find((x) => x.id === r.id) ?? null; render();
     } catch { /* shown */ }
   });
@@ -660,18 +684,20 @@ async function uninvite(s: Ses, emp: string) {
 function showQr(s: Ses) {
   const img = h('img', { class: 'bigqr', alt: tx('showQr') }) as HTMLImageElement;
   const count = h('div', { class: 'sm' });
+  const pinEl = h('div', { class: 'bigpin' });
   let timer = 0;
   const draw = async () => {
     try {
-      const code = await rpc<string>('trn_session_qr', { p_session: s.id });
-      img.src = await QRCode.toDataURL(code, { margin: 1, width: 520, errorCorrectionLevel: 'M' });
+      const codes = await rpc<{ qr: string; pin: string }>('trn_session_codes', { p_session: s.id });
+      img.src = await QRCode.toDataURL(codes.qr, { margin: 1, width: 520, errorCorrectionLevel: 'M' });
+      pinEl.textContent = codes.pin.replace(/(\d{3})(\d{3})/, '$1 $2');
       const { data } = await sb.from('trn_session_people').select('employee_id', { count: 'exact', head: false }).eq('session_id', s.id).not('checked_in_at', 'is', null);
       count.textContent = `${(data ?? []).length} ${tx('checkedWord')}`;
     } catch { window.clearInterval(timer); }
   };
-  const { close } = sheet(`${s.ref} · ${cTitle(s)}`, [h('div', { class: 'qrbox' }, img, h('div', { class: 'mut sm' }, tx('qrHelp')), count)],
+  const { close } = sheet(`${s.ref} · ${cTitle(s)}`, [h('div', { class: 'qrbox' }, img, h('div', { class: 'mut sm' }, tx('qrHelp')), h('div', { class: 'sm' }, tx('orType')), pinEl, h('div', { class: 'mut sm' }, tx('pinScreenHelp')), count)],
     [h('button', { type: 'button', class: 'btn', onclick: () => { window.clearInterval(timer); close(); void refresh(); } }, tx('doneBtn'))]);
-  void draw(); timer = window.setInterval(draw, 30_000);
+  void draw(); timer = window.setInterval(draw, 15_000);
   const dlg = document.querySelector('dialog.sheet:last-of-type');
   dlg?.addEventListener('close', () => window.clearInterval(timer));
 }
