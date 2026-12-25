@@ -9,6 +9,7 @@ import { t, lang } from './shared/i18n';
 import { shell, card, field, sheet } from './shared/shell';
 import { navGroups } from './shared/nav';
 import { tx, type TKey } from './text';
+import { lessonPlayer, lessonEditor, lessonCard, loadLesson, stopPlayers, closeEditor, forgetPlayer, lx, type Lesson, type LessonInfo } from './lesson';
 
 type Course = { id: string; code: string; title: string; title_th: string | null; kind: string; category: string; description: string | null; link: string | null;
   hours: number | null; provider: string | null; pass_mark: number | null; active: boolean; open_n: number; overdue_n: number; done_n: number; rules_n: number;
@@ -32,6 +33,10 @@ let me: Whoami;
 let tab: Tab = (TABS as readonly string[]).includes(location.hash.slice(1)) ? location.hash.slice(1) as Tab : 'dashboard';
 let courses: Course[] = [], rules: Rule[] = [], asgs: Asg[] = [], people: Person[] = [], units: Unit[] = [];
 let courseOpen: Course | null = null;
+let lessonEdit: Course | null = null;
+let lessonInfos: LessonInfo[] = [];
+const lessonData = new Map<string, Lesson | null>();
+const lessonOf = (id: string) => lessonInfos.find((x) => x.course_id === id);
 let rStatus: 'open' | 'overdue' | 'done' | 'all' = 'open', rCourse = '', rUnit = '', rq = '';
 const picked = new Set<string>();
 
@@ -50,7 +55,7 @@ const late = (a: Asg) => a.status === 'assigned' && a.due_on < today();
 const kpi = (v: string | number, l: string, tone = '', go?: () => void) =>
   h(go ? 'button' : 'div', { class: `kpi ${tone}`, onclick: go }, h('div', { class: 'v' }, v), h('div', { class: 'l' }, l));
 const pct = (a: number, b: number) => (b ? Math.round(a / b * 100) + '%' : '—');
-const goTab = (k: Tab) => { tab = k; courseOpen = null; sesOpen = null; learnOpen = null; pathOpen = null; picked.clear(); history.replaceState(null, '', '#' + k); render(); };
+const goTab = (k: Tab) => { tab = k; courseOpen = null; lessonEdit = null; closeEditor(); stopPlayers(); sesOpen = null; learnOpen = null; pathOpen = null; picked.clear(); history.replaceState(null, '', '#' + k); render(); };
 const statusPill = (a: Asg) => h('span', { class: `pill ${a.status === 'done' ? 'grn' : late(a) ? 'red' : a.status === 'assigned' ? 'amb' : ''}` },
   a.status === 'assigned' ? (late(a) ? tx('overdue') : a.result === 'failed' ? tx('failedRetake') : tx('st_assigned')) : a.status === 'done' ? tx(a.result === 'attended' ? 'res_attended' : 'res_passed') : tx(('st_' + a.status) as TKey));
 const mineOpen = () => asgs.filter((a) => a.employee_id === myId() && a.status === 'assigned');
@@ -76,7 +81,7 @@ async function start() {
 }
 
 async function loadAll() {
-  const [c, r, a, p, u, li, st, ss, sp, si, qq, rr, pp, ak, vw] = await Promise.all([
+  const [c, r, a, p, u, li, st, ss, sp, si, qq, rr, pp, ak, vw, lz] = await Promise.all([
     sb.from('trn_courses').select('*').order('code'),
     isTeam() ? sb.from('trn_rules').select('*').order('created_at') : Promise.resolve({ data: [], error: null }),
     sb.from('trn_assignments').select('*').order('due_on').limit(20000),
@@ -92,14 +97,17 @@ async function loadAll() {
     sb.from('trn_paths').select('*').order('title'),
     sb.from('trn_acks').select('resource_id, version, employee_id, acked_at, full_name').limit(50000),
     sb.from('trn_views').select('kind, item_id, employee_id, first_at, last_at, opens').limit(50000),
+    sb.from('trn_lessons').select('*'),
   ]);
-  for (const x of [c, r, a, p, u, li, st, ss, sp, si, qq, rr, pp, ak, vw]) if (x.error) throw x.error;
+  for (const x of [c, r, a, p, u, li, st, ss, sp, si, qq, rr, pp, ak, vw, lz]) if (x.error) throw x.error;
+  lessonInfos = lz.data as LessonInfo[];
   courses = c.data as Course[]; rules = r.data as Rule[]; asgs = a.data as Asg[]; people = (p.data as Person[]).filter((x) => x.status === 'active'); units = u.data as Unit[]; lics = li.data as Lic[]; questions = qq.data as Question[]; resources = rr.data as Res[]; paths = pp.data as Path[]; acks = ak.data as Ack[]; views = vw.data as View[];
   if (pathOpen) pathOpen = paths.find((x) => x.id === pathOpen!.id) ?? null; if (learnOpen) learnOpen = courses.find((x) => x.id === learnOpen!.id) ?? null;
   sess = ss.data as Ses[]; sesP = sp.data as SesP[]; sites = si.data as Site[];
   if (sesOpen) sesOpen = sess.find((x) => x.id === sesOpen!.id) ?? null;
   remindDays = Number((st.data as { remind_days?: number } | null)?.remind_days ?? 60);
   if (courseOpen) courseOpen = courses.find((x) => x.id === courseOpen!.id) ?? null;
+  if (lessonEdit) lessonEdit = courses.find((x) => x.id === lessonEdit!.id) ?? null;
 }
 async function refresh() { await loadAll(); render(); }
 
@@ -108,11 +116,12 @@ function render() {
   const view = shell({
     root, active: tab === 'dashboard' ? 'dash' : tab === 'work' ? 'work' : 'trn', brand: tx('title'),
     groups: navGroups(me, '../', { dash: { href: undefined, onclick: () => goTab('dashboard') }, work: { href: undefined, onclick: () => goTab('work'), count: dueCount() || undefined } }),
-    title: learnOpen ? cTitle(learnOpen) : sesOpen ? `${sesOpen.ref} · ${cTitle(sesOpen)}` : courseOpen ? `${courseOpen.code} · ${cTitle(courseOpen)}` : tx(tab), crumb: tx('title'), user: me.employee?.email ?? '', onLang: render, tab,
+    title: lessonEdit ? `${lessonEdit.code} · ${lx('edLesson')}` : learnOpen ? cTitle(learnOpen) : sesOpen ? `${sesOpen.ref} · ${cTitle(sesOpen)}` : courseOpen ? `${courseOpen.code} · ${cTitle(courseOpen)}` : tx(tab), crumb: tx('title'), user: me.employee?.email ?? '', onLang: render, tab,
     acts: tab === 'courses' && !courseOpen && isAdmin() ? [h('button', { class: 'btn p', onclick: () => editCourse() }, '+ ' + tx('newCourse'))] : [],
     tabs: tabs.map((k) => ({ key: k, label: tx(k), onclick: () => goTab(k) })),
   });
-  mount(view, learnOpen ? learnView(learnOpen) : sesOpen ? sessionView(sesOpen) : tab === 'sessions' ? sessionsView() : courseOpen ? courseView(courseOpen) : tab === 'dashboard' ? dashboardView() : tab === 'work' ? workView() : tab === 'mine' ? mineView()
+  if (!learnOpen) stopPlayers();
+  mount(view, lessonEdit ? editorView(lessonEdit) : learnOpen ? learnView(learnOpen) : sesOpen ? sessionView(sesOpen) : tab === 'sessions' ? sessionsView() : courseOpen ? courseView(courseOpen) : tab === 'dashboard' ? dashboardView() : tab === 'work' ? workView() : tab === 'mine' ? mineView()
     : tab === 'team' ? teamView() : tab === 'courses' ? coursesView() : tab === 'licences' ? licencesView() : tab === 'center' ? centerView() : recordsView());
 }
 
@@ -245,6 +254,7 @@ function courseView(c: Course) {
         h('div', { class: 'grow' }, h('div', null, scopeText(r), !r.active ? [' ', h('span', { class: 'pill' }, tx('stopped'))] : null),
           h('div', { class: 'xs mut' }, [`${tx('dueWithin')} ${r.due_days} ${tx('daysWord')}`, r.repeat_months ? `${tx('repeatEvery')} ${r.repeat_months} ${tx('monthsWord')}` : tx('once'),
             `${r.assigned_n} ${tx('assignedN')}`, r.note].filter(Boolean).join(' · ')))))) : h('div', { class: 'empty' }, tx('noRules')), { flush: true })),
+    isAdmin() ? lessonCard(lessonOf(c.id), () => openEditor(c), () => { openCourse(c); }) : null,
     isAdmin() ? questionsCard(c) : null,
     card(`${tx('stillToDo')} (${open.length})`, asgList(open, { course: false, pick: true }), { flush: true,
       acts: open.length ? [h('button', { class: 'btn sm', onclick: () => { if (sel.length === open.length) picked.clear(); else open.forEach((a) => picked.add(a.id)); render(); } }, sel.length === open.length ? tx('pickNone') : tx('pickAll')),
@@ -737,13 +747,13 @@ function cancelSession(s: Ses) {
 }
 
 // ---------- self-learning and quizzes ----------
-type Question = { id: string; course_id: string; sort: number; text: string; text_th: string | null; multi: boolean; options: { key: string; en: string; th?: string | null }[]; answer: string[]; active: boolean };
+type Question = { id: string; course_id: string; section_id: string | null; sort: number; text: string; text_th: string | null; multi: boolean; options: { key: string; en: string; th?: string | null }[]; answer: string[]; active: boolean };
 type QuizQ = { id: string; text: string; text_th: string | null; multi: boolean; options: { key: string; en: string; th: string | null }[] };
 let questions: Question[] = [];
 let learnOpen: Course | null = null;
 const optText = (o: { en: string; th?: string | null }) => (lang === 'th' && o.th ? o.th : o.en);
 const qText = (q: { text: string; text_th: string | null }) => (lang === 'th' && q.text_th ? q.text_th : q.text);
-const hasLearning = (c: Course | undefined) => Boolean(c && (c.questions_n || c.material_path || c.link));
+const hasLearning = (c: Course | undefined) => Boolean(c && (c.questions_n || c.material_path || c.link || lessonOf(c.id)));
 
 function learnBtn(a: Asg) {
   const c = courses.find((x) => x.id === a.course_id);
@@ -758,10 +768,40 @@ async function openMaterial(path: string) {
   const a = h('a', { href: URL.createObjectURL(data), target: '_blank', rel: 'noopener' }); document.body.append(a); a.click(); a.remove();
 }
 
+function lessonBlock(c: Course) {
+  if (!lessonOf(c.id)) return null;
+  if (!lessonData.has(c.id)) {
+    void loadLesson(c.id).then((ls) => { lessonData.set(c.id, ls); if (learnOpen?.id === c.id) render(); }).catch(() => lessonData.set(c.id, null));
+    return card(null, h('div', { class: 'empty' }, '…'));
+  }
+  const ls = lessonData.get(c.id);
+  return ls ? card(null, lessonPlayer(ls, { title: cTitle(c), onFinal: () => void takeQuiz(c) }), { flush: true }) : null;
+}
+
+function openEditor(c: Course) {
+  lessonEdit = c; render();
+  if (!lessonData.has(c.id) && lessonOf(c.id)) void loadLesson(c.id).then((ls) => { lessonData.set(c.id, ls); if (lessonEdit?.id === c.id) render(); });
+}
+
+function editorView(c: Course) {
+  if (lessonOf(c.id) && !lessonData.has(c.id)) return [h('div', { class: 'empty' }, '…')];
+  return lessonEditor(c.id, lessonData.get(c.id) ?? null, {
+    ensureMfa: () => ensureMfa(root, render),
+    questions: () => questions.filter((q) => q.course_id === c.id),
+    editQuestion: (sid, q) => editQuestion(c, q as Question | undefined, sid),
+    onBack: () => { lessonEdit = null; courseOpen = c; render(); },
+    onPreview: () => { closeEditor(); lessonEdit = null; openCourse(c); },
+    onSaved: async () => { lessonData.delete(c.id); await loadAll(); const ls = lessonOf(c.id) ? await loadLesson(c.id) : null; lessonData.set(c.id, ls); render(); },
+    rerender: render,
+  });
+}
+
 function learnView(c: Course) {
   const mine = asgs.find((a) => a.course_id === c.id && a.employee_id === myId() && a.status === 'assigned');
+  const hasLesson = Boolean(lessonOf(c.id));
   return [
     h('div', { class: 'filters' }, h('button', { class: 'btn', onclick: () => { learnOpen = null; render(); } }, '← ' + tx('mine'))),
+    lessonBlock(c),
     card(cTitle(c), [
       c.description ? h('p', { class: 'pre' }, c.description) : null,
       h('div', { class: 'xs mut' }, [mine ? `${tx('due')} ${d(mine.due_on)}` : null, c.hours ? `${c.hours} ${tx('hoursShort')}` : null,
@@ -769,8 +809,8 @@ function learnView(c: Course) {
       h('div', { class: 'row pad0' },
         c.material_path ? h('button', { class: 'btn', onclick: () => openMaterial(c.material_path!) }, tx('openReading')) : null,
         c.link && /^https:\/\//i.test(c.link) ? h('a', { class: 'btn', href: c.link, target: '_blank', rel: 'noopener noreferrer' }, tx('openVideo')) : null,
-        c.questions_n ? h('button', { class: 'btn p', onclick: () => takeQuiz(c) }, tx('takeQuiz')) : null),
-      h('div', { class: 'mut sm' }, c.questions_n ? tx('learnHelp') : tx('learnNoQuiz')),
+        c.questions_n ? h('button', { class: hasLesson ? 'btn' : 'btn p', onclick: () => takeQuiz(c) }, hasLesson ? lx('takeFinal') : tx('takeQuiz')) : null),
+      h('div', { class: 'mut sm' }, hasLesson ? lx('edHelpLearner') : c.questions_n ? tx('learnHelp') : tx('learnNoQuiz')),
     ] as Node[]),
   ];
 }
@@ -827,14 +867,14 @@ function printCert(a: Asg) {
 
 // ---------- question editing (Training admins) ----------
 function questionsCard(c: Course) {
-  const qs = questions.filter((q) => q.course_id === c.id && q.active).sort((a, b) => a.sort - b.sort);
-  return card(`${tx('quiz')} (${qs.length})`, qs.length ? h('ul', { class: 'list' }, qs.map((q, i) => h('li', { class: 'r', onclick: () => editQuestion(c, q) },
+  const qs = questions.filter((q) => q.course_id === c.id && q.active && !q.section_id).sort((a, b) => a.sort - b.sort);
+  return card(`${lessonOf(c.id) ? lx('finalCard') : tx('quiz')} (${qs.length})`, qs.length ? h('ul', { class: 'list' }, qs.map((q, i) => h('li', { class: 'r', onclick: () => editQuestion(c, q) },
     h('div', { class: 'grow' }, h('div', null, `${i + 1}. ${qText(q)}`),
       h('div', { class: 'xs mut' }, q.options.map((o) => (q.answer.includes(o.key) ? '✓ ' : '') + optText(o)).join(' · ')))))) : h('div', { class: 'empty' }, tx('noQuestions')),
     { flush: true, acts: [h('button', { class: 'btn sm', onclick: () => editQuestion(c) }, '+ ' + tx('addQuestion'))] });
 }
 
-function editQuestion(c: Course, q?: Question) {
+function editQuestion(c: Course, q?: Question, sectionId?: string) {
   const text = h('textarea', { rows: 2, required: true }, q?.text ?? '') as HTMLTextAreaElement;
   const textTh = h('textarea', { rows: 2 }, q?.text_th ?? '') as HTMLTextAreaElement;
   const multi = h('input', { type: 'checkbox', checked: q?.multi ?? false }) as HTMLInputElement;
@@ -859,7 +899,7 @@ function editQuestion(c: Course, q?: Question) {
     if (!(await ensureMfa(root, render))) return;
     const opts = rows.map((r) => ({ key: r.key, en: r.en.value.trim(), th: r.th.value.trim() || null }));
     try {
-      await rpc('trn_question_save', { p: { id: q?.id ?? '', course_id: c.id, text: text.value, text_th: textTh.value, multi: multi.checked, options: opts,
+      await rpc('trn_question_save', { p: { id: q?.id ?? '', course_id: c.id, section_id: sectionId ?? q?.section_id ?? null, text: text.value, text_th: textTh.value, multi: multi.checked, options: opts,
         answer: rows.filter((r) => r.ok.checked).map((r) => r.key) } });
       close(); toast(tx('saved')); await refresh();
     } catch { /* shown */ }
@@ -894,7 +934,7 @@ function myCourseState(c: Course) {
 const libCourses = () => courses.filter((c) => c.active && (c.self_paced || asgs.some((a) => a.course_id === c.id && a.employee_id === myId() && a.status === 'assigned')) && hasLearning(c));
 const matches = (txt: string, cat: string) => (!cq || txt.toLowerCase().includes(cq.toLowerCase())) && (!cCat || cat === cCat);
 
-function openCourse(c: Course) { void sb.rpc('trn_touch', { p_kind: 'course', p_id: c.id }); learnOpen = c; render(); }
+function openCourse(c: Course) { void sb.rpc('trn_touch', { p_kind: 'course', p_id: c.id }); if (learnOpen?.id !== c.id) { lessonData.delete(c.id); forgetPlayer(c.id); } learnOpen = c; render(); }
 async function openRes(r: Res) {
   void sb.rpc('trn_touch', { p_kind: 'resource', p_id: r.id }).then(() => { if (!views.some((v) => v.item_id === r.id && v.employee_id === myId())) views.push({ kind: 'resource', item_id: r.id, employee_id: myId(), first_at: nowIso(), last_at: nowIso(), opens: 1 }); });
   if (r.file_path) await openMaterial(r.file_path);
