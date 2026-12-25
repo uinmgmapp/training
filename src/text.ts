@@ -1,6 +1,12 @@
 import { lang } from './shared/i18n';
 
 const en = {
+  reports: 'Reports', repDue: 'Due', repDone: 'Done', repOnTime: 'On time', repLate: 'Overdue', repRate: 'Completion', repDoneOfDue: 'Done of due', repHours: 'Learning hours',
+  repLicWarn: 'Licences expiring or expired', repAwareness: 'Security awareness results for eGRC (CTL-014)', repNobodyDue: 'Nobody due this year', repLastSent: 'Last sent',
+  repNotSent: 'Not sent yet', repMonthly: 'monthly update', repSend: 'Send to eGRC', repSent: 'Sent. eGRC files it as evidence on CTL-014 within a few minutes.',
+  repSendConfirm: 'Send the {y} completion summary of {c} to eGRC? eGRC gets the counts and the units only, not names. It replaces the last summary for that year.',
+  repAwarenessHelp: 'eGRC gets a summary only. It also refreshes on the 1st of each month.', repByUnit: 'Completion by unit', repByCourse: 'Completion by course',
+  repLateList: 'Overdue training', noUnit: 'No unit',
   delete: 'Delete', deleted: 'Deleted.', delWhy: 'Reason', delWhyHint: 'Optional, kept in the activity log', delWhyNeeded: 'Give a reason. It is kept in the activity log.',
   delLogged: 'The activity log keeps who deleted it, when, the reason and a full copy of what was deleted.', delAlsoCancel: 'Also cancel the open training it gave ({n} not started yet)',
   delCourseKept: 'This course has finished results, closed sessions or licences linked to it, which certificates and reports rely on. Edit it and untick Active instead.',
@@ -99,6 +105,12 @@ const en = {
 };
 type Dict = typeof en;
 const th: Dict = {
+  reports: 'รายงาน', repDue: 'ต้องอบรม', repDone: 'อบรมแล้ว', repOnTime: 'ตรงเวลา', repLate: 'เกินกำหนด', repRate: 'อัตราการอบรม', repDoneOfDue: 'อบรมแล้ว/ต้องอบรม', repHours: 'ชั่วโมงเรียนรู้',
+  repLicWarn: 'ใบอนุญาตใกล้หมดอายุหรือหมดอายุแล้ว', repAwareness: 'ผลการอบรมความตระหนักด้านความปลอดภัยสำหรับ eGRC (CTL-014)', repNobodyDue: 'ปีนี้ไม่มีผู้ต้องอบรม', repLastSent: 'ส่งล่าสุด',
+  repNotSent: 'ยังไม่ได้ส่ง', repMonthly: 'อัปเดตรายเดือน', repSend: 'ส่งไป eGRC', repSent: 'ส่งแล้ว eGRC จะบันทึกเป็นหลักฐานของ CTL-014 ภายในไม่กี่นาที',
+  repSendConfirm: 'ส่งสรุปผลปี {y} ของ {c} ไป eGRC? eGRC จะได้เฉพาะจำนวนและหน่วยงาน ไม่มีรายชื่อ และจะแทนที่สรุปครั้งก่อนของปีนั้น',
+  repAwarenessHelp: 'eGRC ได้เฉพาะสรุปผล และอัปเดตอัตโนมัติทุกวันที่ 1 ของเดือน', repByUnit: 'การอบรมตามหน่วยงาน', repByCourse: 'การอบรมตามหลักสูตร',
+  repLateList: 'การอบรมที่เกินกำหนด', noUnit: 'ไม่มีหน่วยงาน',
   delete: 'ลบ', deleted: 'ลบแล้ว', delWhy: 'เหตุผล', delWhyHint: 'ไม่บังคับ เก็บไว้ในบันทึกกิจกรรม', delWhyNeeded: 'กรุณาระบุเหตุผล ระบบเก็บไว้ในบันทึกกิจกรรม',
   delLogged: 'บันทึกกิจกรรมเก็บว่าใครลบ เมื่อไร เหตุผล และสำเนาทั้งหมดของรายการที่ลบ', delAlsoCancel: 'ยกเลิกการอบรมที่มอบหมายไปแล้วและยังไม่เริ่มด้วย ({n} รายการ)',
   delCourseKept: 'หลักสูตรนี้มีผลการอบรมที่จบแล้ว รอบอบรมที่ปิดแล้ว หรือใบอนุญาตที่เชื่อมอยู่ ซึ่งใบรับรองและรายงานใช้อยู่ ให้แก้ไขและยกเลิกการเลือก ใช้งาน แทน',

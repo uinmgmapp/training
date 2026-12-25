@@ -23,7 +23,7 @@ type Asg = { id: string; course_id: string; course_code: string; course_title: s
 type Person = { id: string; employee_no: string | null; full_name: string; position: string | null; unit_id: string | null; unit_name: string | null; supervisor_id: string | null; status: string };
 type Unit = { id: string; code: string; name: string; parent_id: string | null };
 
-const TABS = ['dashboard', 'work', 'mine', 'center', 'team', 'courses', 'sessions', 'records', 'licences'] as const;
+const TABS = ['dashboard', 'work', 'mine', 'center', 'team', 'courses', 'sessions', 'records', 'licences', 'reports'] as const;
 type Tab = typeof TABS[number];
 const KINDS = ['classroom', 'online', 'on_the_job', 'external'];
 const CATS = ['security_awareness', 'safety', 'compliance', 'onboarding', 'skills', 'leadership', 'other'];
@@ -81,7 +81,7 @@ async function start() {
 }
 
 async function loadAll() {
-  const [c, r, a, p, u, li, st, ss, sp, si, qq, rr, pp, ak, vw, lz] = await Promise.all([
+  const [c, r, a, p, u, li, st, ss, sp, si, qq, rr, pp, ak, vw, lz, es] = await Promise.all([
     sb.from('trn_courses').select('*').order('code'),
     isTeam() ? sb.from('trn_rules').select('*').order('created_at') : Promise.resolve({ data: [], error: null }),
     sb.from('trn_assignments').select('*').order('due_on').limit(20000),
@@ -98,10 +98,11 @@ async function loadAll() {
     sb.from('trn_acks').select('resource_id, version, employee_id, acked_at, full_name').limit(50000),
     sb.from('trn_views').select('kind, item_id, employee_id, first_at, last_at, opens').limit(50000),
     sb.from('trn_lessons').select('*'),
+    isTeam() ? sb.from('trn_egrc_sends').select('*').order('sent_at', { ascending: false }).limit(500) : Promise.resolve({ data: [], error: null }),
   ]);
-  for (const x of [c, r, a, p, u, li, st, ss, sp, si, qq, rr, pp, ak, vw, lz]) if (x.error) throw x.error;
+  for (const x of [c, r, a, p, u, li, st, ss, sp, si, qq, rr, pp, ak, vw, lz, es]) if (x.error) throw x.error;
   lessonInfos = lz.data as LessonInfo[];
-  courses = c.data as Course[]; rules = r.data as Rule[]; asgs = a.data as Asg[]; people = (p.data as Person[]).filter((x) => x.status === 'active'); units = u.data as Unit[]; lics = li.data as Lic[]; questions = qq.data as Question[]; resources = rr.data as Res[]; paths = pp.data as Path[]; acks = ak.data as Ack[]; views = vw.data as View[];
+  courses = c.data as Course[]; rules = r.data as Rule[]; asgs = a.data as Asg[]; people = (p.data as Person[]).filter((x) => x.status === 'active'); units = u.data as Unit[]; lics = li.data as Lic[]; questions = qq.data as Question[]; resources = rr.data as Res[]; paths = pp.data as Path[]; acks = ak.data as Ack[]; views = vw.data as View[]; sends = es.data as Send[];
   if (pathOpen) pathOpen = paths.find((x) => x.id === pathOpen!.id) ?? null; if (learnOpen) learnOpen = courses.find((x) => x.id === learnOpen!.id) ?? null;
   sess = ss.data as Ses[]; sesP = sp.data as SesP[]; sites = si.data as Site[];
   if (sesOpen) sesOpen = sess.find((x) => x.id === sesOpen!.id) ?? null;
@@ -112,7 +113,7 @@ async function loadAll() {
 async function refresh() { await loadAll(); render(); }
 
 function render() {
-  const tabs = TABS.filter((k) => !['dashboard', 'work'].includes(k) && (k !== 'team' || hasReports()) && (!['courses', 'sessions', 'records', 'licences'].includes(k) || isTeam()));
+  const tabs = TABS.filter((k) => !['dashboard', 'work'].includes(k) && (k !== 'team' || hasReports()) && (!['courses', 'sessions', 'records', 'licences', 'reports'].includes(k) || isTeam()));
   const view = shell({
     root, active: tab === 'dashboard' ? 'dash' : tab === 'work' ? 'work' : 'trn', brand: tx('title'),
     groups: navGroups(me, '../', { dash: { href: undefined, onclick: () => goTab('dashboard') }, work: { href: undefined, onclick: () => goTab('work'), count: dueCount() || undefined } }),
@@ -122,7 +123,7 @@ function render() {
   });
   if (!learnOpen) stopPlayers();
   mount(view, lessonEdit ? editorView(lessonEdit) : learnOpen ? learnView(learnOpen) : sesOpen ? sessionView(sesOpen) : tab === 'sessions' ? sessionsView() : courseOpen ? courseView(courseOpen) : tab === 'dashboard' ? dashboardView() : tab === 'work' ? workView() : tab === 'mine' ? mineView()
-    : tab === 'team' ? teamView() : tab === 'courses' ? coursesView() : tab === 'licences' ? licencesView() : tab === 'center' ? centerView() : recordsView());
+    : tab === 'team' ? teamView() : tab === 'courses' ? coursesView() : tab === 'licences' ? licencesView() : tab === 'center' ? centerView() : tab === 'reports' ? reportsView() : recordsView());
 }
 
 // ---------- dashboard ----------
@@ -1169,6 +1170,78 @@ function delPath(p: Path) {
 function delResource(r: Res) {
   const n = acks.filter((a) => a.resource_id === r.id).length;
   delItem({ kind: 'resource', id: r.id, name: rTitle(r), warn: tx('delResWarn').replace('{n}', String(n)) });
+}
+
+// ---------- reports ----------
+type Send = { id: string; course_id: string; year: number; sent_at: string; sent_by_name: string | null; summary: { expected: number; completed: number; rate: number } };
+let sends: Send[] = [];
+let repYear = Number(today().slice(0, 4)), repCourse = '', repUnit = '';
+/** A training item counts for a year when it was due that year or finished that year (waived and cancelled ones don't count). */
+const inYear = (a: Asg, y: number) => (a.status === 'assigned' || a.status === 'done') && (a.due_on.slice(0, 4) === String(y) || a.completed_on?.slice(0, 4) === String(y));
+type Agg = { key: string; label: string; due: number; done: number; onTime: number; late: number; hours: number };
+function aggregate(list: Asg[], keyOf: (a: Asg) => [string, string]) {
+  const m = new Map<string, Agg>();
+  for (const a of list) {
+    const [k, l] = keyOf(a);
+    const g = m.get(k) ?? { key: k, label: l, due: 0, done: 0, onTime: 0, late: 0, hours: 0 };
+    g.due++;
+    if (a.status === 'done') { g.done++; if (a.completed_on && a.completed_on <= a.due_on) g.onTime++; g.hours += Number(a.hours ?? 0); }
+    else if (a.due_on < today()) g.late++;
+    m.set(k, g);
+  }
+  return [...m.values()].sort((x, y) => x.label.localeCompare(y.label));
+}
+const rpct = (g: { due: number; done: number }) => (g.due ? Math.round(g.done / g.due * 100) : 0);
+function aggTable(rows: Agg[], first: string) {
+  return h('div', { class: 'tw' }, h('table', { class: 't' },
+    h('thead', null, h('tr', null, [first, tx('repDue'), tx('repDone'), '%', tx('repOnTime'), tx('repLate'), tx('hoursShort')].map((x) => h('th', null, x)))),
+    h('tbody', null, rows.map((g) => h('tr', null, h('td', null, g.label), h('td', null, String(g.due)), h('td', null, String(g.done)),
+      h('td', null, h('span', { class: `pill ${rpct(g) >= 90 ? 'grn' : rpct(g) >= 60 ? 'amb' : 'red'}` }, rpct(g) + '%')), h('td', null, String(g.onTime)),
+      h('td', null, g.late ? h('b', { class: 'red' }, String(g.late)) : '0'), h('td', null, String(Math.round(g.hours * 10) / 10)))))));
+}
+function aggCsv(name: string, first: string, rows: Agg[]) {
+  const esc = (v: unknown) => { const s = v == null ? '' : String(v); return /[",\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s; };
+  const lines = [[first, 'due', 'done', 'percent', 'on_time', 'overdue', 'hours'].join(','), ...rows.map((g) => [g.label, g.due, g.done, rpct(g), g.onTime, g.late, g.hours].map(esc).join(','))];
+  const a = h('a', { href: URL.createObjectURL(new Blob(['\ufeff' + lines.join('\n')], { type: 'text/csv' })), download: `${name}-${repYear}.csv` });
+  document.body.append(a); a.click(); a.remove();
+}
+async function sendAwareness(c: Course) {
+  if (!confirm(tx('repSendConfirm').replace('{c}', `${c.code} · ${cTitle(c)}`).replace('{y}', String(repYear)))) return;
+  if (!(await ensureMfa(root, render))) return;
+  try { await rpc('trn_awareness_send', { p_course: c.id, p_year: repYear }); toast(tx('repSent')); await refresh(); } catch { /* shown */ }
+}
+function reportsView() {
+  const tree = (id: string): string[] => [id, ...units.filter((u) => u.parent_id === id).flatMap((u) => tree(u.id))];
+  const uset = repUnit ? new Set(tree(repUnit)) : null;
+  const list = asgs.filter((a) => inYear(a, repYear) && (!repCourse || a.course_id === repCourse) && (!uset || (a.unit_id && uset.has(a.unit_id))));
+  const all = aggregate(list, () => ['all', ''])[0] ?? { due: 0, done: 0, onTime: 0, late: 0, hours: 0 };
+  const byUnit = aggregate(list, (a) => [a.unit_id ?? '-', a.unit_name ?? tx('noUnit')]);
+  const byCourse = aggregate(list, (a) => [a.course_id, `${a.course_code} · ${cTitle(a)}`]);
+  const late = list.filter((a) => a.status === 'assigned' && a.due_on < today()).sort((a, b) => a.due_on.localeCompare(b.due_on));
+  const lic = lics.filter((l) => ['expiring', 'expired'].includes(l.live_status) && (!uset || (l.unit_id && uset.has(l.unit_id))));
+  const aw = courses.filter((c) => c.category === 'security_awareness');
+  const years = [...new Set([Number(today().slice(0, 4)), ...asgs.map((a) => Number(a.due_on.slice(0, 4)))])].filter((y) => y <= Number(today().slice(0, 4))).sort((a, b) => b - a);
+  const sel = (v: string, opts: Node[], on: (x: string) => void) => { const s = h('select', null, opts) as HTMLSelectElement; s.value = v; s.addEventListener('change', () => { on(s.value); render(); }); return s; };
+  return [
+    h('div', { class: 'filters' },
+      sel(String(repYear), years.map((y) => opt(String(y), String(y))), (x) => { repYear = Number(x); }),
+      sel(repCourse, [opt('', tx('allCourses')), ...courses.map((c) => opt(c.id, `${c.code} · ${cTitle(c)}`))], (x) => { repCourse = x; }),
+      sel(repUnit, [opt('', tx('allUnits')), ...units.map((u) => opt(u.id, `${u.code} · ${u.name}`))], (x) => { repUnit = x; })),
+    h('div', { class: 'kpis' }, kpi(`${rpct(all)}%`, tx('repRate'), rpct(all) >= 90 ? 'grn' : 'amb'), kpi(`${all.done}/${all.due}`, tx('repDoneOfDue')),
+      kpi(all.late, tx('repLate'), all.late ? 'red' : ''), kpi(`${Math.round(all.hours * 10) / 10} ${tx('hoursShort')}`, tx('repHours')), kpi(lic.length, tx('repLicWarn'), lic.length ? 'amb' : '')),
+    aw.length ? card(tx('repAwareness'), h('ul', { class: 'list' }, aw.map((c) => {
+      const ls = asgs.filter((a) => a.course_id === c.id && inYear(a, repYear)); const g = aggregate(ls, () => ['x', ''])[0];
+      const last = sends.filter((s) => s.course_id === c.id && s.year === repYear).sort((a, b) => b.sent_at.localeCompare(a.sent_at))[0];
+      return h('li', null, h('div', { class: 'grow' }, h('div', null, h('b', null, `${c.code} · ${cTitle(c)}`)),
+        h('div', { class: 'xs mut' }, [g ? `${g.done}/${g.due} · ${rpct(g)}%` : tx('repNobodyDue'),
+          last ? `${tx('repLastSent')} ${fmtDateTime(last.sent_at, lang)} (${last.summary.completed}/${last.summary.expected})${last.sent_by_name ? ' · ' + last.sent_by_name : ' · ' + tx('repMonthly')}` : tx('repNotSent')].join(' · '))),
+        isAdmin() && g ? h('button', { class: 'btn sm', onclick: () => sendAwareness(c) }, tx('repSend')) : null);
+    })), { flush: true, acts: [h('span', { class: 'xs mut' }, tx('repAwarenessHelp'))] }) : null,
+    card(tx('repByUnit'), byUnit.length ? aggTable(byUnit, tx('unit')) : h('div', { class: 'empty' }, tx('nothing')), { flush: true, acts: byUnit.length ? [h('button', { class: 'btn sm', onclick: () => aggCsv('training-by-unit', 'unit', byUnit) }, 'CSV')] : [] }),
+    card(tx('repByCourse'), byCourse.length ? aggTable(byCourse, tx('course')) : h('div', { class: 'empty' }, tx('nothing')), { flush: true, acts: byCourse.length ? [h('button', { class: 'btn sm', onclick: () => aggCsv('training-by-course', 'course', byCourse) }, 'CSV')] : [] }),
+    late.length ? card(`${tx('repLateList')} (${late.length})`, asgList(late.slice(0, 50), { who: true, course: true }), { flush: true }) : null,
+    lic.length ? card(`${tx('repLicWarn')} (${lic.length})`, licList(lic), { flush: true }) : null,
+  ];
 }
 
 start().catch((e) => mount(root, h('div', { class: 'auth' }, h('div', { class: 'box' }, errText(e), h('button', { class: 'go', onclick: () => location.reload() }, t('retry'))))));

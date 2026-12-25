@@ -16,6 +16,6 @@ Part 5 (live): Self-learning Center (Learning center tab, #center). Course libra
 
 Delete (live): the Training Team can delete courses, rules, sessions, training records, learning paths and resources (authenticator and a confirm step with a reason; the activity log keeps who, when, why and a full copy). Kept on purpose: a course with finished results, closed sessions or linked licences (untick Active instead), a closed session (its attendance is evidence), and a person's own record (someone else deletes it). A finished result needs a reason. Deleting a rule or path can also cancel the open training it gave that nobody has started.
 
-Next part: reports and security awareness results to eGRC (CTL-014).
+Reports (live): Reports tab for the Training Team by year, course and unit (with sub-units): completion, on time, overdue, learning hours, by unit and by course (CSV), overdue list and licences expiring. Security awareness courses send a summary per year to eGRC as evidence on CTL-014 (counts and units only, no names): Send to eGRC button, plus a refresh on the 1st of each month (cron training-awareness-egrc). Each send replaces that year's evidence numbers in eGRC (eGRC PR #21).
 
 Data lives in the core Supabase project (schema `trn`, migration `20261225200000_training.sql` in uinmgmapp.github.io). Shared code in `src/shared` is copied from the portal repo's `packages/shared`.
