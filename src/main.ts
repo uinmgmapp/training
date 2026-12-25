@@ -244,6 +244,7 @@ function courseView(c: Course) {
   return [
     h('div', { class: 'filters' }, h('button', { class: 'btn', onclick: () => { courseOpen = null; picked.clear(); render(); } }, '← ' + tx('courses')),
       isAdmin() ? h('button', { class: 'btn', onclick: () => editCourse(c) }, t('edit')) : null,
+      isAdmin() ? h('button', { class: 'btn d', onclick: () => delCourse(c) }, tx('delete')) : null,
       isAdmin() && c.active ? h('button', { class: 'btn', onclick: () => editRule(c) }, '+ ' + tx('addRule')) : null,
       c.active ? h('button', { class: 'btn', onclick: () => assignPeople(c) }, '+ ' + tx('assignPeople')) : null,
       c.active ? h('button', { class: 'btn', onclick: () => editSession(undefined, c.id) }, '+ ' + tx('newSession')) : null),
@@ -335,7 +336,7 @@ function editRule(c: Course | Path, r?: Rule) {
   const { close } = sheet(`${r ? t('edit') : isPath ? tx('givePath') : tx('addRule')} · ${isPath ? rTitle(c as Path) : (c as Course).code}`, [posList, h('div', { class: 'mut sm' }, tx('ruleHelp')),
     h('div', { class: 'fg' }, field(tx('who'), scope), fUnit, fPos, field(tx('dueDays'), due, { help: tx('dueDaysHelp') }), field(tx('repeatMonths'), repeat, { help: tx('repeatHelp') }),
       field(tx('startsOn'), starts), field(tx('note'), note), r ? h('label', { class: 'chk' }, active, ' ', tx('ruleActive')) : null), preview] as Node[],
-  [h('button', { type: 'submit', class: 'btn p' }, t('save'))], async () => {
+  [h('button', { type: 'submit', class: 'btn p' }, t('save')), r ? h('button', { type: 'button', class: 'btn d', onclick: () => { close(); delRule(r, isPath ? rTitle(c as Path) : (c as Course).code); } }, tx('delete')) : null].filter((b): b is HTMLButtonElement => Boolean(b)), async () => {
     if (!(await ensureMfa(root, render))) return;
     try {
       const x = await rpc<{ made: number }>('trn_rule_save', { p: { id: r?.id ?? '', course_id: isPath ? '' : c.id, path_id: isPath ? c.id : '', scope: scope.value, unit_id: unit.value, position: pos.value, due_days: due.value,
@@ -402,6 +403,7 @@ function showAsg(a: Asg) {
     isAdmin() && a.status === 'assigned' ? h('button', { type: 'button', class: 'btn', onclick: () => act('waived') }, tx('waive')) : null,
     isAdmin() && a.status === 'assigned' ? h('button', { type: 'button', class: 'btn d', onclick: () => act('cancelled') }, tx('cancelAsg')) : null,
     isAdmin() && a.status !== 'assigned' ? h('button', { type: 'button', class: 'btn', onclick: () => act('assigned') }, tx('reopen')) : null,
+    isAdmin() ? h('button', { type: 'button', class: 'btn d ghost', onclick: () => { close(); delRecord(a); } }, tx('delete')) : null,
   ].filter((b): b is HTMLButtonElement => Boolean(b)) as Node[]);
 }
 
@@ -620,6 +622,7 @@ function sessionView(s: Ses) {
       open ? h('button', { class: 'btn', onclick: () => inviteNeeds(s) }, tx('inviteNeeds')) : null,
       open ? h('button', { class: 'btn', onclick: () => invitePick(s) }, '+ ' + tx('invitePeople')) : null,
       open ? h('button', { class: 'btn', onclick: () => editSession(s) }, t('edit')) : null,
+      s.status !== 'done' ? h('button', { class: 'btn d', onclick: () => delSession(s) }, tx('delete')) : null,
       open && started ? h('button', { class: 'btn p', onclick: () => closeSession(s, ps) }, tx('closeSession')) : null,
       open ? h('button', { class: 'btn ghost', onclick: () => cancelSession(s) }, tx('cancelSession')) : null),
     h('div', { class: 'row' }, sesPill(s)),
@@ -1046,7 +1049,7 @@ function editPath(p?: Path) {
   const { close } = sheet(p ? `${t('edit')} · ${rTitle(p)}` : tx('newPath'), [h('div', { class: 'fg' }, field(tx('pathName'), title), field(tx('pathNameTh'), titleTh)),
     field(tx('description'), desc, { full: true }), h('div', { class: 'dsec' }, tx('cCourses')), list, add,
     h('label', { class: 'chk' }, feat, ' ', tx('showFeatured')), p ? h('label', { class: 'chk' }, active, ' ', tx('pathActive')) : null] as Node[],
-  [h('button', { type: 'submit', class: 'btn p' }, t('save'))], async () => {
+  [h('button', { type: 'submit', class: 'btn p' }, t('save')), p ? h('button', { type: 'button', class: 'btn d', onclick: () => { close(); delPath(p); } }, tx('delete')) : null].filter((b): b is HTMLButtonElement => Boolean(b)), async () => {
     if (!(await ensureMfa(root, render))) return;
     try { const r = await rpc<Path>('trn_path_save', { p: { id: p?.id ?? '', title: title.value, title_th: titleTh.value, description: desc.value, featured: feat.checked, active: active.checked, course_ids: chosen } });
       close(); toast(tx('saved')); await loadAll(); pathOpen = paths.find((x) => x.id === r.id) ?? null; cTab = 'paths'; render(); } catch { /* shown */ }
@@ -1081,7 +1084,7 @@ function editResource(r?: Res) {
     h('div', { class: 'fg' }, field(tx('ackWho'), scope, { help: tx('ackWhoHelp') }), fUnit, fPos, fDays),
     r && r.ack_scope !== 'none' ? h('label', { class: 'chk' }, again, ' ', tx('askAgain')) : null,
     h('label', { class: 'chk' }, feat, ' ', tx('showFeatured')), r ? h('label', { class: 'chk' }, active, ' ', tx('resActive')) : null] as Node[],
-  [h('button', { type: 'submit', class: 'btn p' }, t('save'))], async () => {
+  [h('button', { type: 'submit', class: 'btn p' }, t('save')), r ? h('button', { type: 'button', class: 'btn d', onclick: () => { close(); delResource(r); } }, tx('delete')) : null].filter((b): b is HTMLButtonElement => Boolean(b)), async () => {
     const f = file.files?.[0];
     if (f && (f.type !== 'application/pdf' || f.size > 50e6)) { toast(tx('readingBad'), 'err'); return; }
     if (!f && !link.value.trim() && !r?.file_path) { toast(tx('resNeedOne'), 'err'); return; }
@@ -1119,6 +1122,53 @@ function whoRead(r: Res) {
     card(`${tx('notYet')} (${waiting.length})`, waiting.length ? h('ul', { class: 'list' }, waiting.map((p) => h('li', null, h('div', { class: 'grow' }, p.full_name, h('span', { class: 'xs mut' }, ` · ${p.unit_name ?? ''}`))))) : h('div', { class: 'empty' }, tx('everyoneRead')), { flush: true }),
     card(`${tx('confirmedWord')} (${yes.length})`, yes.length ? h('ul', { class: 'list' }, yes.map((p) => h('li', null, h('div', { class: 'grow' }, p.full_name, h('span', { class: 'xs mut' }, ` · ${fmtDateTime(done.get(p.id)!.acked_at, lang)}`))))) : h('div', { class: 'empty' }, tx('nothing')), { flush: true })] as Node[],
   [h('button', { type: 'button', class: 'btn', onclick: csv }, tx('downloadCsv'))]);
+}
+
+// ---------- delete ----------
+type DelKind = 'course' | 'session' | 'record' | 'rule' | 'path' | 'resource';
+/** One confirm step for every delete: says what goes with it, asks the authenticator, and logs a reason. */
+function delItem(o: { kind: DelKind; id: string; name: string; warn: string; needReason?: boolean; openCount?: number; after?: () => void }) {
+  const why = h('input', { placeholder: o.needReason ? tx('delWhyNeeded') : tx('delWhyHint') }) as HTMLInputElement;
+  const also = h('input', { type: 'checkbox' }) as HTMLInputElement;
+  const { close } = sheet(`${tx('delete')} · ${o.name}`, [h('div', { class: 'banner warn' }, o.warn), field(tx('delWhy'), why, { full: true }),
+    o.openCount ? h('label', { class: 'chk' }, also, ' ', tx('delAlsoCancel').replace('{n}', String(o.openCount))) : null, h('div', { class: 'mut sm' }, tx('delLogged'))] as Node[],
+  [h('button', { type: 'submit', class: 'btn d' }, tx('delete'))], async () => {
+    if (o.needReason && !why.value.trim()) { toast(tx('delWhyNeeded'), 'err'); return; }
+    if (!(await ensureMfa(root, render))) return;
+    try {
+      const r = await rpc<{ file: string | null }>('trn_delete', { p: { kind: o.kind, id: o.id, reason: why.value, cancel_open: also.checked } });
+      if (r.file) await sb.storage.from('trn-materials').remove([r.file]);
+      close(); toast(tx('deleted')); o.after?.(); await refresh();
+    } catch { /* shown */ }
+  });
+}
+function delCourse(c: Course) {
+  const ls = asgs.filter((a) => a.course_id === c.id);
+  if (ls.some((a) => a.status === 'done') || sess.some((s) => s.course_id === c.id && s.status === 'done') || lics.some((l) => l.course_id === c.id)) { toast(tx('delCourseKept'), 'err'); return; }
+  const n = ls.filter((a) => a.status === 'assigned').length, nr = rules.filter((r) => r.course_id === c.id).length, ns = sess.filter((s) => s.course_id === c.id).length;
+  delItem({ kind: 'course', id: c.id, name: c.code, warn: tx('delCourseWarn').replace('{a}', String(n)).replace('{r}', String(nr)).replace('{s}', String(ns)), after: () => { courseOpen = null; } });
+}
+function delRule(r: Rule, name: string) {
+  const n = asgs.filter((a) => a.rule_id === r.id && a.status === 'assigned').length;
+  delItem({ kind: 'rule', id: r.id, name, warn: tx('delRuleWarn'), openCount: n });
+}
+function delSession(s: Ses) {
+  if (s.status === 'done') { toast(tx('delSesKept'), 'err'); return; }
+  const n = sesP.filter((p) => p.session_id === s.id).length;
+  delItem({ kind: 'session', id: s.id, name: s.ref, warn: tx('delSesWarn').replace('{n}', String(n)), after: () => { sesOpen = null; } });
+}
+function delRecord(a: Asg) {
+  if (a.employee_id === myId()) { toast(tx('delOwnRecord'), 'err'); return; }
+  delItem({ kind: 'record', id: a.id, name: `${a.course_code} · ${a.full_name}`, warn: a.status === 'done' ? tx('delRecDoneWarn') : tx('delRecWarn'), needReason: a.status === 'done' });
+}
+function delPath(p: Path) {
+  const ids = new Set(rules.filter((r) => r.path_id === p.id).map((r) => r.id));
+  const n = asgs.filter((a) => a.rule_id && ids.has(a.rule_id) && a.status === 'assigned').length;
+  delItem({ kind: 'path', id: p.id, name: rTitle(p), warn: tx('delPathWarn'), openCount: n, after: () => { pathOpen = null; } });
+}
+function delResource(r: Res) {
+  const n = acks.filter((a) => a.resource_id === r.id).length;
+  delItem({ kind: 'resource', id: r.id, name: rTitle(r), warn: tx('delResWarn').replace('{n}', String(n)) });
 }
 
 start().catch((e) => mount(root, h('div', { class: 'auth' }, h('div', { class: 'box' }, errText(e), h('button', { class: 'go', onclick: () => location.reload() }, t('retry'))))));

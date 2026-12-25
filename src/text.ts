@@ -1,6 +1,18 @@
 import { lang } from './shared/i18n';
 
 const en = {
+  delete: 'Delete', deleted: 'Deleted.', delWhy: 'Reason', delWhyHint: 'Optional, kept in the activity log', delWhyNeeded: 'Give a reason. It is kept in the activity log.',
+  delLogged: 'The activity log keeps who deleted it, when, the reason and a full copy of what was deleted.', delAlsoCancel: 'Also cancel the open training it gave ({n} not started yet)',
+  delCourseKept: 'This course has finished results, closed sessions or licences linked to it, which certificates and reports rely on. Edit it and untick Active instead.',
+  delCourseWarn: 'This deletes the course with its {r} rules, {a} open training items, {s} sessions that are not closed, its quiz questions, lesson and reading.',
+  delRuleWarn: 'People keep the training this rule already gave them unless you cancel it below. Nobody new will get it from this rule.',
+  delSesKept: 'A closed session keeps its attendance as evidence. Fix a person\'s result in Records instead.',
+  delSesWarn: 'This deletes the session and its list of {n} invited people. Their training to do stays.',
+  delRecWarn: 'This deletes the training item for this person. A rule may give it again on its next check.',
+  delRecDoneWarn: 'This is a finished result. Deleting it removes it from their certificates, learning hours and reports.',
+  delOwnRecord: 'Someone else in the Training Team has to delete your own training record.',
+  delPathWarn: 'This deletes the path and its rules. The courses stay, and people keep the training it already gave them unless you cancel it below.',
+  delResWarn: 'This deletes the resource, its file and {n} read confirmations.',
   center: 'Learning center', started: 'Started', notStarted: 'Not started', featured: 'Featured', hasQuiz: 'quiz', coursesWord: 'courses', openRes: 'Open', iHaveRead: 'I have read this',
   whoRead: 'Who has read it', confirmBy: 'confirm by', confirmedWord: 'confirmed', openedWord: 'opened', openFirst: 'Open it first, then confirm you have read it.',
   ackConfirm: 'Confirm that you have read and understood "{t}"?', ackDone: 'Thank you. Your confirmation is recorded.', searchCenter: 'Search courses, paths and resources',
@@ -87,6 +99,18 @@ const en = {
 };
 type Dict = typeof en;
 const th: Dict = {
+  delete: 'ลบ', deleted: 'ลบแล้ว', delWhy: 'เหตุผล', delWhyHint: 'ไม่บังคับ เก็บไว้ในบันทึกกิจกรรม', delWhyNeeded: 'กรุณาระบุเหตุผล ระบบเก็บไว้ในบันทึกกิจกรรม',
+  delLogged: 'บันทึกกิจกรรมเก็บว่าใครลบ เมื่อไร เหตุผล และสำเนาทั้งหมดของรายการที่ลบ', delAlsoCancel: 'ยกเลิกการอบรมที่มอบหมายไปแล้วและยังไม่เริ่มด้วย ({n} รายการ)',
+  delCourseKept: 'หลักสูตรนี้มีผลการอบรมที่จบแล้ว รอบอบรมที่ปิดแล้ว หรือใบอนุญาตที่เชื่อมอยู่ ซึ่งใบรับรองและรายงานใช้อยู่ ให้แก้ไขและยกเลิกการเลือก ใช้งาน แทน',
+  delCourseWarn: 'จะลบหลักสูตรพร้อมกฎ {r} ข้อ การอบรมที่ยังไม่จบ {a} รายการ รอบอบรมที่ยังไม่ปิด {s} รอบ แบบทดสอบ บทเรียน และเอกสาร',
+  delRuleWarn: 'พนักงานยังคงมีการอบรมที่กฎนี้มอบหมายไปแล้ว เว้นแต่จะยกเลิกด้านล่าง จะไม่มีใครได้รับเพิ่มจากกฎนี้',
+  delSesKept: 'รอบอบรมที่ปิดแล้วเก็บรายชื่อผู้เข้าร่วมไว้เป็นหลักฐาน ให้แก้ผลของแต่ละคนในประวัติการอบรมแทน',
+  delSesWarn: 'จะลบรอบอบรมและรายชื่อผู้ได้รับเชิญ {n} คน การอบรมที่ต้องทำของพวกเขายังอยู่',
+  delRecWarn: 'จะลบรายการอบรมของพนักงานคนนี้ กฎอาจมอบหมายให้อีกครั้งในการตรวจรอบถัดไป',
+  delRecDoneWarn: 'นี่คือผลที่จบแล้ว การลบจะเอาออกจากใบรับรอง ชั่วโมงเรียนรู้ และรายงาน',
+  delOwnRecord: 'ต้องให้ผู้อื่นในทีมฝึกอบรมลบประวัติการอบรมของคุณเอง',
+  delPathWarn: 'จะลบเส้นทางและกฎของเส้นทาง หลักสูตรยังอยู่ และพนักงานยังมีการอบรมที่ได้รับไปแล้ว เว้นแต่จะยกเลิกด้านล่าง',
+  delResWarn: 'จะลบแหล่งเรียนรู้ ไฟล์ และการยืนยันการอ่าน {n} รายการ',
   center: 'ศูนย์การเรียนรู้', started: 'เริ่มแล้ว', notStarted: 'ยังไม่เริ่ม', featured: 'แนะนำ', hasQuiz: 'มีแบบทดสอบ', coursesWord: 'หลักสูตร', openRes: 'เปิด', iHaveRead: 'ฉันอ่านแล้ว',
   whoRead: 'ใครอ่านแล้ว', confirmBy: 'ยืนยันภายใน', confirmedWord: 'ยืนยันแล้ว', openedWord: 'เปิดแล้ว', openFirst: 'เปิดอ่านก่อน แล้วจึงยืนยันว่าอ่านแล้ว',
   ackConfirm: 'ยืนยันว่าคุณได้อ่านและเข้าใจ "{t}" แล้ว?', ackDone: 'ขอบคุณ บันทึกการยืนยันของคุณแล้ว', searchCenter: 'ค้นหาหลักสูตร เส้นทางการเรียนรู้ และแหล่งเรียนรู้',
