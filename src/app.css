@@ -75,3 +75,10 @@ tr.r{cursor:pointer}
 .num{width:80px}
 .bigqr{width:min(80vw,520px);height:auto;display:block;margin:0 auto;image-rendering:pixelated}
 .qrbox{text-align:center;display:grid;gap:10px}
+.qz{border-top:1px solid var(--line);padding:10px 0}.qzq{font-weight:500;margin-bottom:6px}.qzo{padding:4px 0}
+.qopts{display:grid;gap:6px}.qopt{display:grid;grid-template-columns:auto 1fr 1fr auto;gap:6px;align-items:center}
+.qopt input:not([type]){padding:5px 8px;border:1px solid var(--line);border-radius:7px;background:var(--panel);min-width:0}
+.dsec{font:600 11px var(--f-mono);text-transform:uppercase;letter-spacing:.06em;color:var(--mut);margin:14px 0 6px}
+@media print{.printdoc.cert{padding:0}.certbox{border:3px double #000;padding:28mm 18mm;text-align:center;min-height:150mm;display:grid;align-content:center;gap:6mm}
+  .certk{font-size:26px;font-weight:600;letter-spacing:.04em}.certs{font-size:13px}.certn{font-size:24px;font-weight:600}.certc{font-size:17px;font-weight:500}
+  .certf{margin-top:12mm;display:flex;justify-content:space-between;font-size:12px}}

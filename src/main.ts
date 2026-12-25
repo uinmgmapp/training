@@ -11,7 +11,8 @@ import { navGroups } from './shared/nav';
 import { tx, type TKey } from './text';
 
 type Course = { id: string; code: string; title: string; title_th: string | null; kind: string; category: string; description: string | null; link: string | null;
-  hours: number | null; provider: string | null; pass_mark: number | null; active: boolean; open_n: number; overdue_n: number; done_n: number; rules_n: number };
+  hours: number | null; provider: string | null; pass_mark: number | null; active: boolean; open_n: number; overdue_n: number; done_n: number; rules_n: number;
+  material_path: string | null; self_paced: boolean; quiz_size: number | null; max_attempts: number | null; questions_n: number };
 type Rule = { id: string; course_id: string; scope: 'everyone' | 'unit' | 'position' | 'joiners'; unit_id: string | null; unit_name: string | null; position: string | null;
   due_days: number; repeat_months: number | null; starts_on: string; active: boolean; note: string | null; assigned_n: number };
 type Asg = { id: string; course_id: string; course_code: string; course_title: string; course_title_th: string | null; course_kind: string; category: string; course_link: string | null;
@@ -49,7 +50,7 @@ const late = (a: Asg) => a.status === 'assigned' && a.due_on < today();
 const kpi = (v: string | number, l: string, tone = '', go?: () => void) =>
   h(go ? 'button' : 'div', { class: `kpi ${tone}`, onclick: go }, h('div', { class: 'v' }, v), h('div', { class: 'l' }, l));
 const pct = (a: number, b: number) => (b ? Math.round(a / b * 100) + '%' : '—');
-const goTab = (k: Tab) => { tab = k; courseOpen = null; sesOpen = null; picked.clear(); history.replaceState(null, '', '#' + k); render(); };
+const goTab = (k: Tab) => { tab = k; courseOpen = null; sesOpen = null; learnOpen = null; picked.clear(); history.replaceState(null, '', '#' + k); render(); };
 const statusPill = (a: Asg) => h('span', { class: `pill ${a.status === 'done' ? 'grn' : late(a) ? 'red' : a.status === 'assigned' ? 'amb' : ''}` },
   a.status === 'assigned' ? (late(a) ? tx('overdue') : a.result === 'failed' ? tx('failedRetake') : tx('st_assigned')) : a.status === 'done' ? tx(a.result === 'attended' ? 'res_attended' : 'res_passed') : tx(('st_' + a.status) as TKey));
 const mineOpen = () => asgs.filter((a) => a.employee_id === myId() && a.status === 'assigned');
@@ -69,11 +70,13 @@ async function start() {
   await loadAll();
   if (!isTeam() && ['courses', 'sessions', 'records', 'licences'].includes(tab)) tab = 'mine';
   if (!isTeam() && tab === 'dashboard' && !hasReports()) tab = 'mine';
+  const lh = location.hash.match(/^#learn-([0-9a-f-]{36})$/);
+  if (lh) { learnOpen = courses.find((c) => c.id === lh[1]) ?? null; tab = 'mine'; }
   render();
 }
 
 async function loadAll() {
-  const [c, r, a, p, u, li, st, ss, sp, si] = await Promise.all([
+  const [c, r, a, p, u, li, st, ss, sp, si, qq] = await Promise.all([
     sb.from('trn_courses').select('*').order('code'),
     isTeam() ? sb.from('trn_rules').select('*').order('created_at') : Promise.resolve({ data: [], error: null }),
     sb.from('trn_assignments').select('*').order('due_on').limit(20000),
@@ -84,9 +87,11 @@ async function loadAll() {
     sb.from('trn_sessions').select('*').order('starts_at', { ascending: false }).limit(1000),
     sb.from('trn_session_people').select('*').limit(20000),
     isTeam() ? sb.from('sites').select('id, code, name').order('code') : Promise.resolve({ data: [], error: null }),
+    isAdmin() ? sb.from('trn_questions_admin').select('*').limit(5000) : Promise.resolve({ data: [], error: null }),
   ]);
-  for (const x of [c, r, a, p, u, li, st, ss, sp, si]) if (x.error) throw x.error;
-  courses = c.data as Course[]; rules = r.data as Rule[]; asgs = a.data as Asg[]; people = (p.data as Person[]).filter((x) => x.status === 'active'); units = u.data as Unit[]; lics = li.data as Lic[]; sess = ss.data as Ses[]; sesP = sp.data as SesP[]; sites = si.data as Site[];
+  for (const x of [c, r, a, p, u, li, st, ss, sp, si, qq]) if (x.error) throw x.error;
+  courses = c.data as Course[]; rules = r.data as Rule[]; asgs = a.data as Asg[]; people = (p.data as Person[]).filter((x) => x.status === 'active'); units = u.data as Unit[]; lics = li.data as Lic[]; questions = qq.data as Question[]; if (learnOpen) learnOpen = courses.find((x) => x.id === learnOpen!.id) ?? null;
+  sess = ss.data as Ses[]; sesP = sp.data as SesP[]; sites = si.data as Site[];
   if (sesOpen) sesOpen = sess.find((x) => x.id === sesOpen!.id) ?? null;
   remindDays = Number((st.data as { remind_days?: number } | null)?.remind_days ?? 60);
   if (courseOpen) courseOpen = courses.find((x) => x.id === courseOpen!.id) ?? null;
@@ -98,11 +103,11 @@ function render() {
   const view = shell({
     root, active: tab === 'dashboard' ? 'dash' : tab === 'work' ? 'work' : 'trn', brand: tx('title'),
     groups: navGroups(me, '../', { dash: { href: undefined, onclick: () => goTab('dashboard') }, work: { href: undefined, onclick: () => goTab('work'), count: dueCount() || undefined } }),
-    title: sesOpen ? `${sesOpen.ref} · ${cTitle(sesOpen)}` : courseOpen ? `${courseOpen.code} · ${cTitle(courseOpen)}` : tx(tab), crumb: tx('title'), user: me.employee?.email ?? '', onLang: render, tab,
+    title: learnOpen ? cTitle(learnOpen) : sesOpen ? `${sesOpen.ref} · ${cTitle(sesOpen)}` : courseOpen ? `${courseOpen.code} · ${cTitle(courseOpen)}` : tx(tab), crumb: tx('title'), user: me.employee?.email ?? '', onLang: render, tab,
     acts: tab === 'courses' && !courseOpen && isAdmin() ? [h('button', { class: 'btn p', onclick: () => editCourse() }, '+ ' + tx('newCourse'))] : [],
     tabs: tabs.map((k) => ({ key: k, label: tx(k), onclick: () => goTab(k) })),
   });
-  mount(view, sesOpen ? sessionView(sesOpen) : tab === 'sessions' ? sessionsView() : courseOpen ? courseView(courseOpen) : tab === 'dashboard' ? dashboardView() : tab === 'work' ? workView() : tab === 'mine' ? mineView()
+  mount(view, learnOpen ? learnView(learnOpen) : sesOpen ? sessionView(sesOpen) : tab === 'sessions' ? sessionsView() : courseOpen ? courseView(courseOpen) : tab === 'dashboard' ? dashboardView() : tab === 'work' ? workView() : tab === 'mine' ? mineView()
     : tab === 'team' ? teamView() : tab === 'courses' ? coursesView() : tab === 'licences' ? licencesView() : recordsView());
 }
 
@@ -141,13 +146,13 @@ function asgList(list: Asg[], o: { who?: boolean; course?: boolean; pick?: boole
   return h('ul', { class: 'list' }, list.map((a) => {
     const cb = o.pick && a.status === 'assigned' ? h('input', { type: 'checkbox', checked: picked.has(a.id) || undefined,
       onchange: (e: Event) => { if ((e.target as HTMLInputElement).checked) picked.add(a.id); else picked.delete(a.id); render(); } }) : null;
-    return h('li', { class: isTeam() ? 'r' : '', onclick: isTeam() ? (e: Event) => { if ((e.target as HTMLElement).tagName !== 'INPUT' && (e.target as HTMLElement).tagName !== 'A') showAsg(a); } : undefined },
+    return h('li', { class: isTeam() ? 'r' : '', onclick: isTeam() ? (e: Event) => { if (!['INPUT', 'A', 'BUTTON'].includes((e.target as HTMLElement).tagName)) showAsg(a); } : undefined },
       cb,
       h('div', { class: 'grow' },
         h('div', null, o.who !== false ? [h('b', null, a.full_name), a.unit_name ? ` · ${a.unit_name}` : ''] : null, o.course !== false ? [o.who !== false ? ' · ' : '', h('span', { class: 'ref' }, a.course_code), ' ', cTitle(a)] : null),
         h('div', { class: 'xs mut' }, [a.status === 'assigned' ? `${tx('due')} ${d(a.due_on)}` : a.completed_on ? `${tx('doneOn')} ${d(a.completed_on)}` : null,
           a.score != null ? `${a.score}%` : null, a.hours ? `${a.hours} ${tx('hoursShort')}` : null, a.note].filter(Boolean).join(' · '))),
-      !isTeam() && a.status === 'assigned' && a.course_link && /^https:\/\//i.test(a.course_link) ? h('a', { class: 'btn sm', href: a.course_link, target: '_blank', rel: 'noopener noreferrer' }, tx('openCourse')) : null,
+      a.employee_id === myId() ? learnBtn(a) : null,
       statusPill(a));
   }));
 }
@@ -175,7 +180,11 @@ function mineView() {
   const mine = asgs.filter((a) => a.employee_id === myId());
   const open = mine.filter((a) => a.status === 'assigned'), done = mine.filter((a) => a.status !== 'assigned').sort((a, b) => (b.completed_on ?? '').localeCompare(a.completed_on ?? ''));
   const ms = mySes().sort((a, b) => b.s.starts_at.localeCompare(a.s.starts_at));
+  const selfC = courses.filter((c) => c.active && c.self_paced && c.questions_n && !asgs.some((a) => a.course_id === c.id && a.employee_id === myId() && a.status === 'assigned'));
   return [h('div', { class: 'banner info' }, tx('mineHelp')),
+    selfC.length ? card(tx('selfCourses'), h('ul', { class: 'list' }, selfC.map((c) => h('li', null, h('div', { class: 'grow' }, h('div', null, cTitle(c)), h('div', { class: 'xs mut' }, [tx(('cat_' + c.category) as TKey), c.hours ? `${c.hours} ${tx('hoursShort')}` : null].filter(Boolean).join(' · '))),
+      asgs.some((a) => a.course_id === c.id && a.employee_id === myId() && a.status === 'done') ? h('span', { class: 'pill grn' }, tx('res_passed')) : null,
+      h('button', { class: 'btn sm', onclick: () => { learnOpen = c; render(); } }, tx('startLearning'))))), { flush: true }) : null,
     ms.length ? card(tx('mySessions'), h('ul', { class: 'list' }, ms.map(({ p, s: x }) => h('li', null, h('div', { class: 'grow' }, h('div', null, h('b', null, cTitle(x)), ` · ${dt(x.starts_at)}`),
       h('div', { class: 'xs mut' }, [x.place, x.site_name, x.trainer].filter(Boolean).join(' · '))), p.result ? h('span', { class: 'pill' }, tx(('res_' + p.result) as TKey)) : p.checked_in_at ? h('span', { class: 'pill grn' }, tx('inWord')) : sesPill(x)))), { flush: true }) : null,
     card(`${tx('toDo')} (${open.length})`, asgList(open, { who: false }), { flush: true }),
@@ -212,7 +221,8 @@ function courseView(c: Course) {
   const open = ls.filter((a) => a.status === 'assigned'), done = ls.filter((a) => a.status !== 'assigned');
   const rs = rules.filter((r) => r.course_id === c.id);
   const rowsC: [string, string | null][] = [[tx('category'), tx(('cat_' + c.category) as TKey)], [tx('kind'), tx(('k_' + c.kind) as TKey)], [tx('hours'), c.hours != null ? String(c.hours) : null],
-    [tx('provider'), c.provider], [tx('passMark'), c.pass_mark != null ? c.pass_mark + '%' : null], [tx('link'), c.link], [tx('description'), c.description]];
+    [tx('provider'), c.provider], [tx('passMark'), c.pass_mark != null ? c.pass_mark + '%' : null], [tx('link'), c.link], [tx('description'), c.description],
+    [tx('reading'), c.material_path ? tx('attached') : null], [tx('selfPaced'), c.self_paced ? tx('yesWord') : null], [tx('quizSize'), c.quiz_size ? String(c.quiz_size) : null], [tx('maxAttempts'), c.max_attempts ? String(c.max_attempts) : null]];
   const sel = open.filter((a) => picked.has(a.id));
   return [
     h('div', { class: 'filters' }, h('button', { class: 'btn', onclick: () => { courseOpen = null; picked.clear(); render(); } }, '← ' + tx('courses')),
@@ -227,6 +237,7 @@ function courseView(c: Course) {
         h('div', { class: 'grow' }, h('div', null, scopeText(r), !r.active ? [' ', h('span', { class: 'pill' }, tx('stopped'))] : null),
           h('div', { class: 'xs mut' }, [`${tx('dueWithin')} ${r.due_days} ${tx('daysWord')}`, r.repeat_months ? `${tx('repeatEvery')} ${r.repeat_months} ${tx('monthsWord')}` : tx('once'),
             `${r.assigned_n} ${tx('assignedN')}`, r.note].filter(Boolean).join(' · ')))))) : h('div', { class: 'empty' }, tx('noRules')), { flush: true })),
+    isAdmin() ? questionsCard(c) : null,
     card(`${tx('stillToDo')} (${open.length})`, asgList(open, { course: false, pick: true }), { flush: true,
       acts: open.length ? [h('button', { class: 'btn sm', onclick: () => { if (sel.length === open.length) picked.clear(); else open.forEach((a) => picked.add(a.id)); render(); } }, sel.length === open.length ? tx('pickNone') : tx('pickAll')),
         h('button', { class: 'btn sm p', disabled: !sel.length || undefined, onclick: () => recordResults(sel) }, `${tx('recordResults')}${sel.length ? ' (' + sel.length + ')' : ''}`)] : [] }),
@@ -245,16 +256,36 @@ function editCourse(c?: Course) {
   const link = h('input', { type: 'url', value: c?.link ?? '', placeholder: 'https://' }) as HTMLInputElement;
   const desc = h('textarea', { rows: 3 }, c?.description ?? '') as HTMLTextAreaElement;
   const active = h('input', { type: 'checkbox', checked: c ? c.active : true }) as HTMLInputElement;
+  const selfP = h('input', { type: 'checkbox', checked: c?.self_paced ?? false }) as HTMLInputElement;
+  const qsize = h('input', { type: 'number', min: 1, max: 100, value: c?.quiz_size ?? '', placeholder: tx('quizSizeHint') }) as HTMLInputElement;
+  const maxA = h('input', { type: 'number', min: 1, max: 20, value: c?.max_attempts ?? '', placeholder: tx('maxAttemptsHint') }) as HTMLInputElement;
+  const mat = h('input', { type: 'file', accept: 'application/pdf' }) as HTMLInputElement;
+  const rmMat = h('input', { type: 'checkbox' }) as HTMLInputElement;
   const { close } = sheet(c ? `${t('edit')} · ${c.code}` : tx('newCourse'), [
     h('div', { class: 'fg' }, field(tx('courseName'), title), field(tx('courseNameTh'), titleTh), field(tx('category'), cat), field(tx('kind'), kind),
       field(tx('hours'), hours), field(tx('provider'), provider), field(tx('passMark'), pass), field(tx('link'), link, { help: tx('linkHelp') }),
       c ? h('label', { class: 'chk' }, active, ' ', tx('activeCourse')) : null),
     field(tx('description'), desc, { full: true }),
+    h('div', { class: 'dsec' }, tx('learningSec')),
+    h('div', { class: 'fg' }, field(tx('reading'), mat, { help: c?.material_path ? tx('readingReplace') : tx('readingHelp') }),
+      c?.material_path ? h('label', { class: 'chk' }, rmMat, ' ', tx('removeReading')) : null,
+      field(tx('quizSize'), qsize, { help: tx('quizSizeHelp') }), field(tx('maxAttempts'), maxA),
+      h('label', { class: 'chk' }, selfP, ' ', tx('selfPacedLabel'))),
   ] as Node[], [h('button', { type: 'submit', class: 'btn p' }, t('save'))], async () => {
     if (!(await ensureMfa(root, render))) return;
     try {
-      const r = await rpc<Course>('trn_course_save', { p: { id: c?.id ?? '', title: title.value, title_th: titleTh.value, kind: kind.value, category: cat.value, hours: hours.value,
-        provider: provider.value, pass_mark: pass.value, link: link.value, description: desc.value, active: active.checked } });
+      const f = mat.files?.[0];
+      if (f && (f.type !== 'application/pdf' || f.size > 50e6)) { toast(tx('readingBad'), 'err'); return; }
+      const p = { id: c?.id ?? '', title: title.value, title_th: titleTh.value, kind: kind.value, category: cat.value, hours: hours.value,
+        provider: provider.value, pass_mark: pass.value, link: link.value, description: desc.value, active: active.checked, self_paced: selfP.checked,
+        quiz_size: qsize.value, max_attempts: maxA.value, remove_material: rmMat.checked };
+      const r = await rpc<Course>('trn_course_save', { p });
+      if (f) {
+        const path = `${r.id}/${crypto.randomUUID()}.pdf`;
+        const up = await sb.storage.from('trn-materials').upload(path, f, { contentType: 'application/pdf', upsert: false });
+        if (up.error) { toast(errText(up.error), 'err'); return; }
+        await rpc('trn_course_save', { p: { ...p, id: r.id, material_path: path, remove_material: false } });
+      }
       close(); toast(tx('saved')); await loadAll(); courseOpen = courses.find((x) => x.id === r.id) ?? null; render();
     } catch { /* shown */ }
   });
@@ -666,6 +697,136 @@ function cancelSession(s: Ses) {
   const { close } = sheet(`${tx('cancelSession')} · ${s.ref}`, [field(tx('whyHint'), why, { full: true })], [h('button', { type: 'submit', class: 'btn d' }, tx('cancelSession'))], async () => {
     if (!(await ensureMfa(root, render))) return;
     try { await rpc('trn_session_cancel', { p_session: s.id, p_note: why.value }); close(); toast(tx('saved')); await refresh(); } catch { /* shown */ }
+  });
+}
+
+// ---------- self-learning and quizzes ----------
+type Question = { id: string; course_id: string; sort: number; text: string; text_th: string | null; multi: boolean; options: { key: string; en: string; th?: string | null }[]; answer: string[]; active: boolean };
+type QuizQ = { id: string; text: string; text_th: string | null; multi: boolean; options: { key: string; en: string; th: string | null }[] };
+let questions: Question[] = [];
+let learnOpen: Course | null = null;
+const optText = (o: { en: string; th?: string | null }) => (lang === 'th' && o.th ? o.th : o.en);
+const qText = (q: { text: string; text_th: string | null }) => (lang === 'th' && q.text_th ? q.text_th : q.text);
+const hasLearning = (c: Course | undefined) => Boolean(c && (c.questions_n || c.material_path || c.link));
+
+function learnBtn(a: Asg) {
+  const c = courses.find((x) => x.id === a.course_id);
+  if (a.status === 'assigned' && hasLearning(c)) return h('button', { class: 'btn sm p', onclick: () => { learnOpen = c!; render(); } }, c!.questions_n ? tx('startLearning') : tx('openCourse'));
+  if (a.status === 'done' && a.result !== 'failed') return h('button', { class: 'btn sm', onclick: () => printCert(a) }, tx('certificate'));
+  return null;
+}
+
+async function openMaterial(path: string) {
+  const { data, error } = await sb.storage.from('trn-materials').download(path);
+  if (error || !data) { toast(tx('fileFail'), 'err'); return; }
+  const a = h('a', { href: URL.createObjectURL(data), target: '_blank', rel: 'noopener' }); document.body.append(a); a.click(); a.remove();
+}
+
+function learnView(c: Course) {
+  const mine = asgs.find((a) => a.course_id === c.id && a.employee_id === myId() && a.status === 'assigned');
+  return [
+    h('div', { class: 'filters' }, h('button', { class: 'btn', onclick: () => { learnOpen = null; render(); } }, '← ' + tx('mine'))),
+    card(cTitle(c), [
+      c.description ? h('p', { class: 'pre' }, c.description) : null,
+      h('div', { class: 'xs mut' }, [mine ? `${tx('due')} ${d(mine.due_on)}` : null, c.hours ? `${c.hours} ${tx('hoursShort')}` : null,
+        c.questions_n ? `${tx('passMark')} ${c.pass_mark ?? 80}%` : null, c.max_attempts ? `${c.max_attempts} ${tx('triesWord')}` : null].filter(Boolean).join(' · ')),
+      h('div', { class: 'row pad0' },
+        c.material_path ? h('button', { class: 'btn', onclick: () => openMaterial(c.material_path!) }, tx('openReading')) : null,
+        c.link && /^https:\/\//i.test(c.link) ? h('a', { class: 'btn', href: c.link, target: '_blank', rel: 'noopener noreferrer' }, tx('openVideo')) : null,
+        c.questions_n ? h('button', { class: 'btn p', onclick: () => takeQuiz(c) }, tx('takeQuiz')) : null),
+      h('div', { class: 'mut sm' }, c.questions_n ? tx('learnHelp') : tx('learnNoQuiz')),
+    ] as Node[]),
+  ];
+}
+
+async function takeQuiz(c: Course) {
+  let st: { attempt_id: string; pass_mark: number; questions: QuizQ[] };
+  try { st = await rpc('trn_quiz_start', { p_course: c.id }); } catch { return; }
+  const picks = new Map<string, Set<string>>();
+  const body = st.questions.map((q, i) => h('div', { class: 'qz' }, h('div', { class: 'qzq' }, `${i + 1}. ${qText(q)}`, q.multi ? h('span', { class: 'xs mut' }, ` (${tx('pickAllRight')})`) : null),
+    q.options.map((o) => {
+      const inp = h('input', { type: q.multi ? 'checkbox' : 'radio', name: 'q' + q.id, value: o.key }) as HTMLInputElement;
+      inp.addEventListener('change', () => {
+        const set = q.multi ? (picks.get(q.id) ?? new Set<string>()) : new Set<string>();
+        if (inp.checked) set.add(o.key); else set.delete(o.key);
+        picks.set(q.id, set);
+      });
+      return h('label', { class: 'chk qzo' }, inp, ' ', optText(o));
+    })));
+  const { close } = sheet(`${tx('quiz')} · ${cTitle(c)}`, [h('div', { class: 'mut sm' }, tx('quizHelp').replace('{p}', String(st.pass_mark))), ...body] as Node[],
+    [h('button', { type: 'submit', class: 'btn p' }, tx('handIn'))], async () => {
+      const missing = st.questions.filter((q) => !(picks.get(q.id)?.size)).length;
+      if (missing && !confirm(tx('unanswered').replace('{n}', String(missing)))) return;
+      const answers = Object.fromEntries([...picks].map(([k, v]) => [k, [...v]]));
+      try {
+        const r = await rpc<{ score: number; passed: boolean; pass_mark: number; right: number; total: number }>('trn_quiz_submit', { p_attempt: st.attempt_id, p_answers: answers });
+        close(); await loadAll(); render();
+        const done = asgs.filter((a) => a.course_id === c.id && a.employee_id === myId() && a.status === 'done').sort((a, b) => (b.completed_on ?? '').localeCompare(a.completed_on ?? ''))[0];
+        const res = sheet(r.passed ? tx('quizPassed') : tx('quizFailed'), [h('div', { class: 'kpis' }, kpi(`${r.score}%`, tx('yourScore'), r.passed ? 'grn' : 'red'), kpi(`${r.right}/${r.total}`, tx('rightAnswers')), kpi(`${r.pass_mark}%`, tx('passMark'))),
+          h('div', { class: 'mut sm' }, r.passed ? tx('passedHelp') : tx('failedHelp'))] as Node[],
+          [r.passed && done ? h('button', { type: 'button', class: 'btn p', onclick: () => { res.close(); printCert(done); } }, tx('certificate')) : null,
+            !r.passed ? h('button', { type: 'button', class: 'btn p', onclick: () => { res.close(); void takeQuiz(c); } }, tx('tryAgain')) : null].filter((b): b is HTMLButtonElement => Boolean(b)) as Node[]);
+        if (r.passed) learnOpen = null;
+      } catch { /* shown */ }
+    });
+}
+
+/** A printable certificate for finished training. */
+function printCert(a: Asg) {
+  document.querySelector('.printdoc')?.remove();
+  const name = lang === 'th' && people.find((p) => p.id === a.employee_id) ? a.full_name : a.full_name;
+  const doc = h('div', { class: 'printdoc cert' },
+    h('div', { class: 'certbox' },
+      h('div', { class: 'certk' }, tx('certTitle')),
+      h('div', { class: 'certs' }, tx('certThis')),
+      h('div', { class: 'certn' }, name),
+      a.employee_no ? h('div', { class: 'certs' }, `${tx('empNo')} ${a.employee_no}`) : null,
+      h('div', { class: 'certs' }, a.result === 'attended' ? tx('certAttended') : tx('certPassed')),
+      h('div', { class: 'certc' }, `${a.course_code} · ${cTitle(a)}`),
+      h('div', { class: 'certs' }, [a.completed_on ? `${tx('certOn')} ${d(a.completed_on)}` : null, a.score != null ? `${tx('score')} ${a.score}%` : null, a.hours ? `${a.hours} ${tx('hoursShort')}` : null].filter(Boolean).join(' · ')),
+      h('div', { class: 'certf' }, h('div', null, tx('certBy')), h('div', { class: 'xs' }, `${tx('certRef')} ${a.id.slice(0, 8).toUpperCase()}`))));
+  document.body.append(doc);
+  window.print();
+}
+
+// ---------- question editing (Training admins) ----------
+function questionsCard(c: Course) {
+  const qs = questions.filter((q) => q.course_id === c.id && q.active).sort((a, b) => a.sort - b.sort);
+  return card(`${tx('quiz')} (${qs.length})`, qs.length ? h('ul', { class: 'list' }, qs.map((q, i) => h('li', { class: 'r', onclick: () => editQuestion(c, q) },
+    h('div', { class: 'grow' }, h('div', null, `${i + 1}. ${qText(q)}`),
+      h('div', { class: 'xs mut' }, q.options.map((o) => (q.answer.includes(o.key) ? '✓ ' : '') + optText(o)).join(' · ')))))) : h('div', { class: 'empty' }, tx('noQuestions')),
+    { flush: true, acts: [h('button', { class: 'btn sm', onclick: () => editQuestion(c) }, '+ ' + tx('addQuestion'))] });
+}
+
+function editQuestion(c: Course, q?: Question) {
+  const text = h('textarea', { rows: 2, required: true }, q?.text ?? '') as HTMLTextAreaElement;
+  const textTh = h('textarea', { rows: 2 }, q?.text_th ?? '') as HTMLTextAreaElement;
+  const multi = h('input', { type: 'checkbox', checked: q?.multi ?? false }) as HTMLInputElement;
+  const rows: { key: string; en: HTMLInputElement; th: HTMLInputElement; ok: HTMLInputElement }[] = [];
+  const box = h('div', { class: 'qopts' });
+  const add = (o?: { key: string; en: string; th?: string | null }, ok = false) => {
+    const key = o?.key ?? 'k' + Math.random().toString(36).slice(2, 7);
+    const r = { key, en: h('input', { value: o?.en ?? '', placeholder: tx('answerEn') }) as HTMLInputElement, th: h('input', { value: o?.th ?? '', placeholder: tx('answerTh') }) as HTMLInputElement,
+      ok: h('input', { type: 'checkbox', checked: ok || undefined, title: tx('rightOne') }) as HTMLInputElement };
+    rows.push(r);
+    const line = h('div', { class: 'qopt' }, h('label', { class: 'chk' }, r.ok, ' ', tx('right')), r.en, r.th,
+      h('button', { type: 'button', class: 'btn sm ghost', onclick: () => { if (rows.length <= 2) return; rows.splice(rows.indexOf(r), 1); line.remove(); } }, '×'));
+    box.append(line);
+  };
+  (q?.options ?? [{ key: 'a', en: '' }, { key: 'b', en: '' }, { key: 'c', en: '' }]).forEach((o) => add(o, q?.answer.includes(o.key)));
+  const { close } = sheet(q ? tx('editQuestion') : tx('addQuestion'), [h('div', { class: 'fg' }, field(tx('questionEn'), text, { full: true }), field(tx('questionTh'), textTh, { full: true })),
+    h('label', { class: 'chk' }, multi, ' ', tx('multiRight')), h('div', { class: 'mut sm' }, tx('answersHelp')), box,
+    h('button', { type: 'button', class: 'btn sm', onclick: () => { if (rows.length < 8) add(); } }, '+ ' + tx('addAnswer'))] as Node[], [
+    q ? h('button', { type: 'button', class: 'btn d', onclick: async () => { if (!(await ensureMfa(root, render))) return;
+      try { await rpc('trn_question_delete', { p_id: q.id }); close(); toast(tx('saved')); await refresh(); } catch { /* shown */ } } }, tx('removeQuestion')) : null,
+    h('button', { type: 'submit', class: 'btn p' }, t('save'))].filter((b): b is HTMLButtonElement => Boolean(b)) as Node[], async () => {
+    if (!(await ensureMfa(root, render))) return;
+    const opts = rows.map((r) => ({ key: r.key, en: r.en.value.trim(), th: r.th.value.trim() || null }));
+    try {
+      await rpc('trn_question_save', { p: { id: q?.id ?? '', course_id: c.id, text: text.value, text_th: textTh.value, multi: multi.checked, options: opts,
+        answer: rows.filter((r) => r.ok.checked).map((r) => r.key) } });
+      close(); toast(tx('saved')); await refresh();
+    } catch { /* shown */ }
   });
 }
 

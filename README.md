@@ -10,6 +10,8 @@ Part 2 (live): licences and certificates. Each has issue and expiry dates and th
 
 Part 3 (live): sessions. Plan a session of a course (time, place, site, trainer, places), invite everyone who still needs it or pick people, show a check-in QR that changes every minute (signed per session; the secret is never readable), and people check in with the field app (Self > Training > Check in, or any scan; works offline within the code's minute). The trainer can mark people present or add walk-ins, then closes the session with each result, which updates their training.
 
-Next parts: self-learning and quizzes, reports and security awareness results to eGRC (CTL-014).
+Part 4 (live): self-learning and quizzes. A course can have a reading (PDF in private bucket trn-materials, readable by everyone signed in), a video link and a quiz (questions with 2 to 8 answers, one or more right; random set per try, tries limit, pass mark default 80%). The server marks quizzes and never sends the right answers to the browser; a pass finishes the course (and sets up the next round of a repeating rule). Courses can be open to anyone (self-paced). Certificates print from My training. Links from the field app and the Employee portal open the course (#learn-<course id>).
+
+Next part: reports and security awareness results to eGRC (CTL-014).
 
 Data lives in the core Supabase project (schema `trn`, migration `20261225200000_training.sql` in uinmgmapp.github.io). Shared code in `src/shared` is copied from the portal repo's `packages/shared`.

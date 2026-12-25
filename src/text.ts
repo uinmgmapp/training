@@ -1,6 +1,21 @@
 import { lang } from './shared/i18n';
 
 const en = {
+  startLearning: 'Start', certificate: 'Certificate', triesWord: 'tries', openReading: 'Open the reading', openVideo: 'Watch the video', takeQuiz: 'Take the quiz',
+  learnHelp: 'Read or watch the material, then take the quiz. The quiz is marked straight away, and a pass finishes this course for you.', learnNoQuiz: 'Open the material. The Training Team records your result.',
+  quiz: 'Quiz', pickAllRight: 'tick every right answer', quizHelp: 'Answer every question, then hand in. You need {p}% to pass.', handIn: 'Hand in',
+  unanswered: '{n} questions have no answer. Hand in anyway?', quizPassed: 'You passed', quizFailed: 'Not passed yet', yourScore: 'Your score', rightAnswers: 'Right answers',
+  passedHelp: 'Your training for this course is recorded as passed. You can print your certificate.', failedHelp: 'Read the material again and try once more.', tryAgain: 'Try again',
+  certTitle: 'Certificate of training', certThis: 'This is to certify that', empNo: 'Employee no.', certPassed: 'has passed the course', certAttended: 'has attended the course',
+  certOn: 'Completed on', certBy: 'HR Training Team, HR Development Department', certRef: 'Reference',
+  noQuestions: 'No questions yet. Add questions to give this course a quiz.', addQuestion: 'Question', editQuestion: 'Edit question', answerEn: 'Answer', answerTh: 'Answer (Thai)',
+  rightOne: 'This is a right answer', right: 'Right', questionEn: 'Question', questionTh: 'Question (Thai)', multiRight: 'More than one answer is right',
+  answersHelp: 'Give 2 to 8 answers and tick the right one. People never see which one is right.', addAnswer: 'Answer', removeQuestion: 'Remove question',
+  reading: 'Reading (PDF)', attached: 'Attached', selfPaced: 'Anyone can take it', yesWord: 'Yes', quizSize: 'Questions per quiz', maxAttempts: 'Tries allowed',
+  quizSizeHint: 'All', maxAttemptsHint: 'No limit', learningSec: 'Self-learning and quiz', readingReplace: 'Choose a file only to replace the current reading.',
+  readingHelp: 'A PDF up to 50 MB that everyone signed in can open. Use the course link for a video.', removeReading: 'Remove the reading',
+  quizSizeHelp: 'Each quiz picks this many questions at random. Leave empty to ask them all.', selfPacedLabel: 'Anyone can take it, not only people who were given the course',
+  readingBad: 'Use a PDF under 50 MB.', selfCourses: 'Courses you can take any time',
   sessions: 'Sessions', noSessions: 'No sessions.', ss_planned: 'Planned', ss_now: 'On now', ss_toClose: 'To close', ss_done: 'Closed', ss_cancelled: 'Cancelled',
   peopleWord: 'people', checkedWord: 'checked in', sComing: 'Planned', sPast: 'Closed and cancelled', newSession: 'Session',
   sesHelp: 'Plan a session of a course, invite the people who still need it, and show the check-in QR on a screen. People scan it with the field app. Close the session with each person\'s result and their training is updated.',
@@ -56,6 +71,21 @@ const en = {
 };
 type Dict = typeof en;
 const th: Dict = {
+  startLearning: 'เริ่ม', certificate: 'ใบประกาศ', triesWord: 'ครั้ง', openReading: 'เปิดเอกสาร', openVideo: 'ดูวิดีโอ', takeQuiz: 'ทำแบบทดสอบ',
+  learnHelp: 'อ่านหรือดูเนื้อหา แล้วทำแบบทดสอบ ระบบตรวจทันที และถ้าผ่านถือว่าอบรมหลักสูตรนี้เสร็จ', learnNoQuiz: 'เปิดเนื้อหา ทีมฝึกอบรมจะบันทึกผลให้',
+  quiz: 'แบบทดสอบ', pickAllRight: 'เลือกทุกคำตอบที่ถูก', quizHelp: 'ตอบทุกข้อแล้วส่ง ต้องได้ {p}% จึงผ่าน', handIn: 'ส่งคำตอบ',
+  unanswered: 'ยังไม่ได้ตอบ {n} ข้อ ส่งเลยหรือไม่', quizPassed: 'คุณผ่านแล้ว', quizFailed: 'ยังไม่ผ่าน', yourScore: 'คะแนนของคุณ', rightAnswers: 'ตอบถูก',
+  passedHelp: 'บันทึกว่าคุณผ่านหลักสูตรนี้แล้ว พิมพ์ใบประกาศได้', failedHelp: 'ทบทวนเนื้อหาอีกครั้งแล้วลองใหม่', tryAgain: 'ลองอีกครั้ง',
+  certTitle: 'ใบประกาศการฝึกอบรม', certThis: 'ขอรับรองว่า', empNo: 'รหัสพนักงาน', certPassed: 'ผ่านการอบรมหลักสูตร', certAttended: 'ได้เข้าร่วมการอบรมหลักสูตร',
+  certOn: 'เมื่อวันที่', certBy: 'ทีมฝึกอบรม ฝ่ายพัฒนาทรัพยากรบุคคล', certRef: 'เลขอ้างอิง',
+  noQuestions: 'ยังไม่มีคำถาม เพิ่มคำถามเพื่อให้หลักสูตรนี้มีแบบทดสอบ', addQuestion: 'คำถาม', editQuestion: 'แก้ไขคำถาม', answerEn: 'คำตอบ', answerTh: 'คำตอบ (ไทย)',
+  rightOne: 'คำตอบนี้ถูก', right: 'ถูก', questionEn: 'คำถาม', questionTh: 'คำถาม (ไทย)', multiRight: 'มีคำตอบที่ถูกมากกว่าหนึ่งข้อ',
+  answersHelp: 'ใส่คำตอบ 2 ถึง 8 ข้อ และเลือกข้อที่ถูก ผู้ทำแบบทดสอบจะไม่เห็นว่าข้อไหนถูก', addAnswer: 'คำตอบ', removeQuestion: 'ลบคำถาม',
+  reading: 'เอกสารประกอบ (PDF)', attached: 'แนบแล้ว', selfPaced: 'ทุกคนทำได้', yesWord: 'ใช่', quizSize: 'จำนวนข้อต่อครั้ง', maxAttempts: 'จำนวนครั้งที่ทำได้',
+  quizSizeHint: 'ทั้งหมด', maxAttemptsHint: 'ไม่จำกัด', learningSec: 'เรียนด้วยตนเองและแบบทดสอบ', readingReplace: 'เลือกไฟล์เมื่อต้องการแทนเอกสารเดิมเท่านั้น',
+  readingHelp: 'ไฟล์ PDF ไม่เกิน 50 MB ทุกคนที่เข้าสู่ระบบเปิดได้ ใช้ลิงก์หลักสูตรสำหรับวิดีโอ', removeReading: 'นำเอกสารออก',
+  quizSizeHelp: 'แต่ละครั้งสุ่มคำถามตามจำนวนนี้ เว้นว่างเพื่อถามทุกข้อ', selfPacedLabel: 'ทุกคนทำได้ ไม่เฉพาะคนที่ได้รับมอบหมาย',
+  readingBad: 'ใช้ไฟล์ PDF ที่เล็กกว่า 50 MB', selfCourses: 'หลักสูตรที่เรียนได้ทุกเมื่อ',
   sessions: 'รอบอบรม', noSessions: 'ไม่มีรอบอบรม', ss_planned: 'วางแผนแล้ว', ss_now: 'กำลังอบรม', ss_toClose: 'รอปิดรอบ', ss_done: 'ปิดแล้ว', ss_cancelled: 'ยกเลิก',
   peopleWord: 'คน', checkedWord: 'เช็คอินแล้ว', sComing: 'วางแผนแล้ว', sPast: 'ปิดแล้วและยกเลิก', newSession: 'รอบอบรม',
   sesHelp: 'วางแผนรอบอบรมของหลักสูตร เชิญคนที่ยังต้องอบรม และแสดง QR สำหรับเช็คอินบนจอ ผู้เข้าอบรมสแกนด้วยแอปภาคสนาม ปิดรอบพร้อมผลของแต่ละคนแล้วการอบรมของเขาจะอัปเดต',
