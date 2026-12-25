@@ -72,3 +72,4 @@ tr.r{cursor:pointer}
 @media print{.printdoc .pth{font-size:11px;color:#333}}
 .qlines td:nth-child(2) input+input{margin-bottom:4px}
 [hidden]{display:none !important}
+.num{width:80px}

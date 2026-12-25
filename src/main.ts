@@ -20,7 +20,7 @@ type Asg = { id: string; course_id: string; course_code: string; course_title: s
 type Person = { id: string; employee_no: string | null; full_name: string; position: string | null; unit_id: string | null; unit_name: string | null; supervisor_id: string | null; status: string };
 type Unit = { id: string; code: string; name: string; parent_id: string | null };
 
-const TABS = ['dashboard', 'work', 'mine', 'team', 'courses', 'records'] as const;
+const TABS = ['dashboard', 'work', 'mine', 'team', 'courses', 'records', 'licences'] as const;
 type Tab = typeof TABS[number];
 const KINDS = ['classroom', 'online', 'on_the_job', 'external'];
 const CATS = ['security_awareness', 'safety', 'compliance', 'onboarding', 'skills', 'leadership', 'other'];
@@ -53,7 +53,7 @@ const statusPill = (a: Asg) => h('span', { class: `pill ${a.status === 'done' ? 
   a.status === 'assigned' ? (late(a) ? tx('overdue') : a.result === 'failed' ? tx('failedRetake') : tx('st_assigned')) : a.status === 'done' ? tx(a.result === 'attended' ? 'res_attended' : 'res_passed') : tx(('st_' + a.status) as TKey));
 const mineOpen = () => asgs.filter((a) => a.employee_id === myId() && a.status === 'assigned');
 const teamLate = () => asgs.filter((a) => a.supervisor_id === myId() && late(a));
-const dueCount = () => mineOpen().filter((a) => a.due_on <= addDays(7)).length + (hasReports() ? teamLate().length : 0);
+const dueCount = () => mineOpen().filter((a) => a.due_on <= addDays(7)).length + (hasReports() ? teamLate().length : 0) + myLicAlerts().length + toCheck().length;
 
 async function rpc<T = unknown>(fn: string, args: Record<string, unknown>): Promise<T> {
   const { data, error } = await sb.rpc(fn, args);
@@ -66,27 +66,29 @@ async function start() {
   try { me = await whoami(); } catch (e) { notice(root, tx('title'), errText(e)); return; }
   if (!me.employee) { notice(root, tx('title'), t('notLinked'), h('button', { class: 'go', onclick: signOut }, t('signOut'))); return; }
   await loadAll();
-  if (!isTeam() && ['courses', 'records'].includes(tab)) tab = 'mine';
+  if (!isTeam() && ['courses', 'records', 'licences'].includes(tab)) tab = 'mine';
   if (!isTeam() && tab === 'dashboard' && !hasReports()) tab = 'mine';
   render();
 }
 
 async function loadAll() {
-  const [c, r, a, p, u] = await Promise.all([
+  const [c, r, a, p, u, li, st] = await Promise.all([
     sb.from('trn_courses').select('*').order('code'),
     isTeam() ? sb.from('trn_rules').select('*').order('created_at') : Promise.resolve({ data: [], error: null }),
     sb.from('trn_assignments').select('*').order('due_on').limit(20000),
     sb.rpc('trn_people'),
     isTeam() ? sb.from('units').select('id, code, name, parent_id').eq('active', true).order('code') : Promise.resolve({ data: [], error: null }),
+    sb.from('trn_licences').select('*').in('status', ['to_check', 'verified', 'rejected']).order('expires_on').limit(10000),
+    sb.rpc('trn_settings'),
   ]);
-  for (const x of [c, r, a, p, u]) if (x.error) throw x.error;
-  courses = c.data as Course[]; rules = r.data as Rule[]; asgs = a.data as Asg[]; people = (p.data as Person[]).filter((x) => x.status === 'active'); units = u.data as Unit[];
+  for (const x of [c, r, a, p, u, li, st]) if (x.error) throw x.error;
+  courses = c.data as Course[]; rules = r.data as Rule[]; asgs = a.data as Asg[]; people = (p.data as Person[]).filter((x) => x.status === 'active'); units = u.data as Unit[]; lics = li.data as Lic[]; remindDays = Number((st.data as { remind_days?: number } | null)?.remind_days ?? 60);
   if (courseOpen) courseOpen = courses.find((x) => x.id === courseOpen!.id) ?? null;
 }
 async function refresh() { await loadAll(); render(); }
 
 function render() {
-  const tabs = TABS.filter((k) => !['dashboard', 'work'].includes(k) && (k !== 'team' || hasReports()) && (!['courses', 'records'].includes(k) || isTeam()));
+  const tabs = TABS.filter((k) => !['dashboard', 'work'].includes(k) && (k !== 'team' || hasReports()) && (!['courses', 'records', 'licences'].includes(k) || isTeam()));
   const view = shell({
     root, active: tab === 'dashboard' ? 'dash' : tab === 'work' ? 'work' : 'trn', brand: tx('title'),
     groups: navGroups(me, '../', { dash: { href: undefined, onclick: () => goTab('dashboard') }, work: { href: undefined, onclick: () => goTab('work'), count: dueCount() || undefined } }),
@@ -95,7 +97,7 @@ function render() {
     tabs: tabs.map((k) => ({ key: k, label: tx(k), onclick: () => goTab(k) })),
   });
   mount(view, courseOpen ? courseView(courseOpen) : tab === 'dashboard' ? dashboardView() : tab === 'work' ? workView() : tab === 'mine' ? mineView()
-    : tab === 'team' ? teamView() : tab === 'courses' ? coursesView() : recordsView());
+    : tab === 'team' ? teamView() : tab === 'courses' ? coursesView() : tab === 'licences' ? licencesView() : recordsView());
 }
 
 // ---------- dashboard ----------
@@ -148,9 +150,13 @@ function workView() {
   const mine = mineOpen().filter((a) => a.due_on <= addDays(30));
   const team = hasReports() ? teamLate() : [];
   const toRecord = isTeam() ? asgs.filter(late) : [];
-  if (!mine.length && !team.length && !toRecord.length) return h('div', { class: 'empty' }, tx('allClear'));
+  const ml = myLicAlerts(), tl = hasReports() ? teamLicAlerts() : [], tc = toCheck();
+  if (!mine.length && !team.length && !toRecord.length && !ml.length && !tl.length && !tc.length) return h('div', { class: 'empty' }, tx('allClear'));
   return [
+    ml.length ? card(`${tx('yourLicences')} (${ml.length})`, licList(ml, false), { flush: true }) : null,
+    tc.length ? card(`${tx('licToCheck')} (${tc.length})`, licList(tc), { flush: true }) : null,
     mine.length ? card(`${tx('yourTraining')} (${mine.length})`, asgList(mine, { who: false }), { flush: true }) : null,
+    tl.length ? card(`${tx('teamLicences')} (${tl.length})`, licList(tl), { flush: true }) : null,
     team.length ? card(`${tx('teamOverdue')} (${team.length})`, asgList(team), { flush: true }) : null,
     toRecord.length ? card(`${tx('allOverdue')} (${toRecord.length})`, asgList(toRecord.slice(0, 50)), { flush: true, acts: [h('button', { class: 'btn sm', onclick: () => { rStatus = 'overdue'; goTab('records'); } }, tx('seeAll'))] }) : null,
   ];
@@ -161,14 +167,16 @@ function mineView() {
   const open = mine.filter((a) => a.status === 'assigned'), done = mine.filter((a) => a.status !== 'assigned').sort((a, b) => (b.completed_on ?? '').localeCompare(a.completed_on ?? ''));
   return [h('div', { class: 'banner info' }, tx('mineHelp')),
     card(`${tx('toDo')} (${open.length})`, asgList(open, { who: false }), { flush: true }),
-    card(`${tx('history')} (${done.length})`, asgList(done, { who: false }), { flush: true })];
+    card(`${tx('history')} (${done.length})`, asgList(done, { who: false }), { flush: true }),
+    card(tx('myLicences'), licList(lics.filter((l) => l.employee_id === myId()), false), { flush: true, acts: [h('button', { class: 'btn sm p', onclick: () => editLic() }, '+ ' + tx('addMyLicence'))] })];
 }
 
 function teamView() {
   const team = people.filter((p) => p.supervisor_id === myId());
   return team.map((p) => {
     const ls = asgs.filter((a) => a.employee_id === p.id && ['assigned', 'done'].includes(a.status));
-    return card(`${p.full_name}${p.position ? ' · ' + p.position : ''}`, asgList(ls, { who: false }), { flush: true,
+    const pl = lics.filter((l) => l.employee_id === p.id);
+    return card(`${p.full_name}${p.position ? ' · ' + p.position : ''}`, [asgList(ls, { who: false }), ...(pl.length ? [licList(pl, false)] : [])], { flush: true,
       acts: [h('span', { class: 'xs mut' }, `${ls.filter((a) => a.status === 'done').length}/${ls.length}${ls.some(late) ? ' · ' + ls.filter(late).length + ' ' + tx('overdueLow') : ''}`)] });
   });
 }
@@ -362,6 +370,122 @@ function recordsView() {
         `${tx('recordResults')}${sel.length ? ' (' + sel.length + ')' : ''}`)] }),
     list.length > 500 ? h('div', { class: 'mut sm' }, tx('first500')) : null,
   ];
+}
+
+// ---------- licences and certificates ----------
+type Lic = { id: string; employee_id: string; employee_no: string | null; full_name: string; unit_id: string | null; unit_name: string | null; supervisor_id: string | null;
+  name: string; name_th: string | null; issuer: string | null; issued_on: string | null; expires_on: string | null; file_path: string | null; course_id: string | null; course_code: string | null;
+  status: 'to_check' | 'verified' | 'rejected' | 'replaced' | 'removed'; live_status: string; renews_id: string | null; note: string | null; check_note: string | null;
+  checked_by_name: string | null; checked_at: string | null; created_by_name: string | null; created_at: string };
+let lics: Lic[] = [];
+let remindDays = 60;
+let lTab: 'check' | 'expiring' | 'valid' = 'check';
+const LIVE = ['to_check', 'verified', 'rejected'];
+const licName = (l: Lic) => (lang === 'th' && l.name_th ? l.name_th : l.name);
+const licPill = (l: Lic) => h('span', { class: `pill ${l.live_status === 'valid' ? 'grn' : l.live_status === 'expired' || l.live_status === 'rejected' ? 'red' : 'amb'}` }, tx(('ls_' + l.live_status) as TKey));
+const myLicAlerts = () => lics.filter((l) => l.employee_id === myId() && ['expiring', 'expired', 'rejected'].includes(l.live_status));
+const teamLicAlerts = () => lics.filter((l) => l.supervisor_id === myId() && ['expiring', 'expired'].includes(l.live_status));
+const toCheck = () => (isTeam() ? lics.filter((l) => l.status === 'to_check' && l.employee_id !== myId()) : []);
+
+function licList(list: Lic[], who = true) {
+  if (!list.length) return h('div', { class: 'empty' }, tx('noLicences'));
+  return h('ul', { class: 'list' }, list.map((l) => h('li', { class: 'r', onclick: () => showLic(l) },
+    h('div', { class: 'grow' },
+      h('div', null, who ? [h('b', null, l.full_name), ' · '] : null, licName(l)),
+      h('div', { class: 'xs mut' }, [l.issuer, l.issued_on ? `${tx('issued')} ${d(l.issued_on)}` : null, l.expires_on ? `${tx('expires')} ${d(l.expires_on)}` : tx('noExpiry'),
+        who ? l.unit_name : null].filter(Boolean).join(' · '))),
+    licPill(l))));
+}
+
+function licencesView() {
+  const live = lics.filter((l) => LIVE.includes(l.status));
+  const g = { check: toCheck(), expiring: live.filter((l) => ['expiring', 'expired'].includes(l.live_status)).sort((a, b) => (a.expires_on ?? '').localeCompare(b.expires_on ?? '')),
+    valid: live.filter((l) => l.live_status === 'valid') };
+  const tabs: [typeof lTab, string][] = [['check', tx('lToCheck')], ['expiring', tx('lExpiring')], ['valid', tx('lValid')]];
+  const days = h('input', { type: 'number', min: 1, max: 365, value: remindDays, class: 'num' }) as HTMLInputElement;
+  return [
+    h('div', { class: 'ptabs' }, tabs.map(([k, l]) => h('button', { class: lTab === k ? 'on' : '', onclick: () => { lTab = k; render(); } }, l, h('span', { class: 'n' }, String(g[k].length))))),
+    h('div', { class: 'banner info' }, tx('licHelp')),
+    isAdmin() ? h('div', { class: 'filters' }, h('span', { class: 'sm' }, tx('remindBefore')), days, h('span', { class: 'sm' }, tx('daysWord')),
+      h('button', { class: 'btn sm', onclick: async () => { if (!(await ensureMfa(root, render))) return;
+        try { const v = await rpc<{ remind_days: number }>('trn_settings_save', { p: { remind_days: days.value } }); remindDays = v.remind_days; toast(tx('saved')); await refresh(); } catch { /* shown */ } } }, t('save'))) : null,
+    card(null, licList(g[lTab]), { flush: true, acts: [h('button', { class: 'btn sm p', onclick: () => editLic() }, '+ ' + tx('addLicence'))] }),
+  ];
+}
+
+async function openLicFile(path: string) {
+  const { data, error } = await sb.storage.from('trn-licences').download(path);
+  if (error || !data) { toast(tx('fileFail'), 'err'); return; }
+  const a = h('a', { href: URL.createObjectURL(data), target: '_blank', rel: 'noopener' }); document.body.append(a); a.click(); a.remove();
+}
+
+function showLic(l: Lic) {
+  const rows: [string, string | null][] = [[tx('person'), `${l.full_name}${l.employee_no ? ' · ' + l.employee_no : ''}`], [tx('licName'), l.name], [tx('licNameTh'), l.name_th],
+    [tx('issuer'), l.issuer], [tx('issued'), d(l.issued_on) || null], [tx('expires'), l.expires_on ? d(l.expires_on) : tx('noExpiry')], [tx('course'), l.course_code],
+    [tx('status'), tx(('ls_' + l.live_status) as TKey)], [tx('note'), l.note], [tx('checkNote'), l.check_note],
+    [tx('checkedBy'), l.checked_by_name ? `${l.checked_by_name} · ${d(l.checked_at)}` : null], [tx('addedBy'), `${l.created_by_name ?? ''} · ${d(l.created_at)}`]];
+  const mine = l.employee_id === myId();
+  const note = h('input', { placeholder: tx('whyHint') }) as HTMLInputElement;
+  const check = async (ok: boolean) => {
+    if (!ok && !note.value.trim()) { toast(tx('sayWhy'), 'err'); return; }
+    if (!(await ensureMfa(root, render))) return;
+    try { await rpc('trn_licence_check', { p_id: l.id, p_ok: ok, p_note: note.value }); close(); toast(tx('saved')); await refresh(); } catch { /* shown */ }
+  };
+  const remove = async () => {
+    if (isAdmin()) { if (!note.value.trim()) { toast(tx('sayWhy'), 'err'); return; } if (!(await ensureMfa(root, render))) return; }
+    try { await rpc('trn_licence_remove', { p_id: l.id, p_note: note.value }); close(); toast(tx('saved')); await refresh(); } catch { /* shown */ }
+  };
+  const canCheck = isTeam() && l.status === 'to_check' && !mine;
+  const canEdit = isTeam() && !mine ? LIVE.includes(l.status) : mine && ['to_check', 'rejected'].includes(l.status);
+  const canRemove = isAdmin() ? LIVE.includes(l.status) : mine && ['to_check', 'rejected'].includes(l.status);
+  const { close } = sheet(licName(l), [
+    l.status === 'rejected' ? h('div', { class: 'banner warn' }, `${tx('ls_rejected')}: ${l.check_note ?? ''}`) : null,
+    h('dl', { class: 'dl' }, rows.filter(([, v]) => v).flatMap(([k, v]) => [h('dt', null, k), h('dd', null, v as string)])),
+    canCheck || (isAdmin() && canRemove) ? field(tx('whyChange2'), note, { full: true }) : null] as Node[], [
+    l.file_path ? h('button', { type: 'button', class: 'btn', onclick: () => openLicFile(l.file_path!) }, tx('openFile')) : null,
+    canCheck ? h('button', { type: 'button', class: 'btn p', onclick: () => check(true) }, tx('accept')) : null,
+    canCheck ? h('button', { type: 'button', class: 'btn d', onclick: () => check(false) }, tx('turnDown')) : null,
+    canEdit ? h('button', { type: 'button', class: 'btn', onclick: () => { close(); editLic(l); } }, t('edit')) : null,
+    l.status === 'verified' && (isTeam() || mine) ? h('button', { type: 'button', class: 'btn', onclick: () => { close(); editLic(undefined, l); } }, tx('renew')) : null,
+    canRemove ? h('button', { type: 'button', class: 'btn ghost', onclick: remove }, mine && !isAdmin() ? tx('withdraw') : tx('removeLic')) : null,
+  ].filter((b): b is HTMLButtonElement => Boolean(b)) as Node[]);
+}
+
+function editLic(l?: Lic, renews?: Lic) {
+  const base = l ?? renews;
+  const forOthers = isTeam();
+  const who = h('select', { disabled: base ? true : undefined }, people.map((p) => opt(p.id, `${p.full_name}${p.employee_no ? ' · ' + p.employee_no : ''}`, p.id === (base?.employee_id ?? myId())))) as HTMLSelectElement;
+  const name = h('input', { required: true, value: base?.name ?? '', list: 'trn-lic-names' }) as HTMLInputElement;
+  const names = h('datalist', { id: 'trn-lic-names' }, [...new Set(lics.map((x) => x.name))].map((n) => h('option', { value: n })));
+  const nameTh = h('input', { value: base?.name_th ?? '' }) as HTMLInputElement;
+  const issuer = h('input', { value: base?.issuer ?? '' }) as HTMLInputElement;
+  const issued = h('input', { type: 'date', max: today(), value: renews ? '' : l?.issued_on ?? '' }) as HTMLInputElement;
+  const expires = h('input', { type: 'date', value: renews ? '' : l?.expires_on ?? '' }) as HTMLInputElement;
+  const course = h('select', null, opt('', '—', !base?.course_id), courses.map((c) => opt(c.id, `${c.code} · ${cTitle(c)}`, c.id === base?.course_id))) as HTMLSelectElement;
+  const note = h('input', { value: renews ? '' : l?.note ?? '' }) as HTMLInputElement;
+  const file = h('input', { type: 'file', accept: 'application/pdf,image/png,image/jpeg', required: !l?.file_path && !forOthers ? true : undefined }) as HTMLInputElement;
+  const { close } = sheet(renews ? `${tx('renew')} · ${licName(renews)}` : l ? `${t('edit')} · ${licName(l)}` : forOthers ? tx('addLicence') : tx('addMyLicence'), [names,
+    h('div', { class: 'mut sm' }, renews ? tx('renewHelp') : forOthers ? tx('addLicHelpTeam') : tx('addLicHelpOwn')),
+    h('div', { class: 'fg' }, forOthers ? field(tx('person'), who) : null, field(tx('licName'), name, { help: tx('licNameHelp') }), field(tx('licNameTh'), nameTh), field(tx('issuer'), issuer),
+      field(tx('issued'), issued), field(tx('expires'), expires, { help: tx('expiresHelp') }), field(tx('fromCourse'), course),
+      field(tx('licFile'), file, { help: l?.file_path ? tx('fileReplaceHelp') : tx('licFileHelp') }), field(tx('note'), note))] as Node[],
+  [h('button', { type: 'submit', class: 'btn p' }, t('save'))], async () => {
+    if (forOthers && !(await ensureMfa(root, render))) return;
+    const emp = forOthers ? who.value : myId();
+    let path = '';
+    const f = file.files?.[0];
+    if (f) {
+      if (f.size > 10e6) { toast(tx('fileBig'), 'err'); return; }
+      path = `${emp}/${crypto.randomUUID()}.${f.type === 'application/pdf' ? 'pdf' : f.type === 'image/png' ? 'png' : 'jpg'}`;
+      const up = await sb.storage.from('trn-licences').upload(path, f, { contentType: f.type, upsert: false });
+      if (up.error) { toast(errText(up.error), 'err'); return; }
+    }
+    try {
+      await rpc('trn_licence_save', { p: { id: l?.id ?? '', employee_id: emp, name: name.value, name_th: nameTh.value, issuer: issuer.value, issued_on: issued.value, expires_on: expires.value,
+        course_id: course.value, note: note.value, file_path: path, renews_id: renews?.id ?? '' } });
+      close(); toast(emp === myId() ? tx('sentToCheck') : tx('saved')); await refresh();
+    } catch { /* shown */ }
+  });
 }
 
 start().catch((e) => mount(root, h('div', { class: 'auth' }, h('div', { class: 'box' }, errText(e), h('button', { class: 'go', onclick: () => location.reload() }, t('retry'))))));

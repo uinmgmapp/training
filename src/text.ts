@@ -1,6 +1,19 @@
 import { lang } from './shared/i18n';
 
 const en = {
+  licences: 'Licences', noLicences: 'No licences or certificates.', issued: 'Issued', expires: 'Expires', noExpiry: 'No expiry',
+  ls_to_check: 'Waiting for check', ls_valid: 'Valid', ls_expiring: 'Expires soon', ls_expired: 'Expired', ls_rejected: 'Turned down', ls_verified: 'Valid', ls_replaced: 'Replaced', ls_removed: 'Removed',
+  lToCheck: 'To check', lExpiring: 'Expiring or expired', lValid: 'Valid',
+  licHelp: 'Licences and certificates with their scanned copy. People can add their own, and you check them. Anything expiring shows in the person\'s and their manager\'s My work. No licence or ID numbers are kept, only the file.',
+  remindBefore: 'Remind', addLicence: 'Add licence', addMyLicence: 'Add my licence', fileFail: 'The file could not be opened.', licName: 'Licence or certificate', licNameTh: 'Name (Thai)',
+  issuer: 'Issued by', checkNote: 'Check note', checkedBy: 'Checked by', addedBy: 'Added by', whyChange2: 'Reason (to turn down or remove)', openFile: 'Open file',
+  accept: 'Accept', turnDown: 'Turn down', renew: 'Renew', withdraw: 'Withdraw', removeLic: 'Remove', licNameHelp: 'For example: electrical work licence, first aid, forklift',
+  expiresHelp: 'Leave empty if it never expires.', fromCourse: 'From course (optional)', licFile: 'Scanned copy (PDF or picture)', licFileHelp: 'Up to 10 MB. Only you, your manager, HR and the Training Team can open it.',
+  fileReplaceHelp: 'Choose a file only to replace the current one.', fileBig: 'The file is too large. Use one under 10 MB.',
+  renewHelp: 'Add the new licence with its new dates and copy. The old one is marked replaced once it is checked.',
+  addLicHelpTeam: 'Licences you add for someone else count as checked. Your own wait for someone else in the team.', addLicHelpOwn: 'Add the licence with a scanned copy. The Training Team checks it before it counts.',
+  sentToCheck: 'Saved. The Training Team will check it.', yourLicences: 'Your licences need attention', licToCheck: 'Licences waiting for your check', teamLicences: 'Your team\'s licences expiring',
+  myLicences: 'My licences and certificates',
   title: 'Training', dashboard: 'Dashboard', work: 'My work', mine: 'My training', team: 'My team', courses: 'Courses', records: 'Training records',
   kpiOpen: 'Still to do', kpiOverdue: 'Overdue', kpiDoneMonth: 'Done this month', kpiRate: 'Completion', kpiCourses: 'Active courses', byCourse: 'By course', byUnit: 'By unit',
   overdue: 'Overdue', overdueLow: 'overdue', failedRetake: 'Failed, retake', nothing: 'Nothing here.', allClear: 'Nothing waiting for you.', due: 'Due', doneOn: 'Done on', hoursShort: 'h',
@@ -32,6 +45,19 @@ const en = {
 };
 type Dict = typeof en;
 const th: Dict = {
+  licences: 'ใบอนุญาต', noLicences: 'ไม่มีใบอนุญาตหรือใบรับรอง', issued: 'ออกให้เมื่อ', expires: 'หมดอายุ', noExpiry: 'ไม่มีวันหมดอายุ',
+  ls_to_check: 'รอตรวจสอบ', ls_valid: 'ใช้ได้', ls_expiring: 'ใกล้หมดอายุ', ls_expired: 'หมดอายุแล้ว', ls_rejected: 'ไม่รับ', ls_verified: 'ใช้ได้', ls_replaced: 'มีฉบับใหม่แล้ว', ls_removed: 'นำออกแล้ว',
+  lToCheck: 'รอตรวจสอบ', lExpiring: 'ใกล้หมดอายุหรือหมดอายุ', lValid: 'ใช้ได้',
+  licHelp: 'ใบอนุญาตและใบรับรองพร้อมสำเนา พนักงานเพิ่มของตนเองได้ และทีมฝึกอบรมเป็นผู้ตรวจสอบ ใบที่ใกล้หมดอายุจะแสดงในงานของฉันของพนักงานและหัวหน้า ไม่เก็บเลขที่ใบอนุญาตหรือเลขบัตร เก็บเฉพาะไฟล์',
+  remindBefore: 'เตือนก่อน', addLicence: 'เพิ่มใบอนุญาต', addMyLicence: 'เพิ่มใบอนุญาตของฉัน', fileFail: 'เปิดไฟล์ไม่ได้', licName: 'ใบอนุญาตหรือใบรับรอง', licNameTh: 'ชื่อ (ไทย)',
+  issuer: 'ออกโดย', checkNote: 'บันทึกการตรวจ', checkedBy: 'ตรวจโดย', addedBy: 'เพิ่มโดย', whyChange2: 'เหตุผล (เมื่อไม่รับหรือนำออก)', openFile: 'เปิดไฟล์',
+  accept: 'รับ', turnDown: 'ไม่รับ', renew: 'ต่ออายุ', withdraw: 'ถอนออก', removeLic: 'นำออก', licNameHelp: 'เช่น ใบอนุญาตช่างไฟฟ้า การปฐมพยาบาล รถยก',
+  expiresHelp: 'เว้นว่างถ้าไม่มีวันหมดอายุ', fromCourse: 'จากหลักสูตร (ไม่บังคับ)', licFile: 'สำเนา (PDF หรือรูป)', licFileHelp: 'ไม่เกิน 10 MB เปิดได้เฉพาะคุณ หัวหน้า ฝ่ายบุคคล และทีมฝึกอบรม',
+  fileReplaceHelp: 'เลือกไฟล์เมื่อต้องการแทนไฟล์เดิมเท่านั้น', fileBig: 'ไฟล์ใหญ่เกินไป ใช้ไฟล์ที่เล็กกว่า 10 MB',
+  renewHelp: 'เพิ่มใบอนุญาตใหม่พร้อมวันที่และสำเนาใหม่ ใบเดิมจะเป็นมีฉบับใหม่แล้วเมื่อตรวจสอบ',
+  addLicHelpTeam: 'ใบที่คุณเพิ่มให้ผู้อื่นถือว่าตรวจแล้ว ใบของคุณเองต้องรอคนอื่นในทีมตรวจ', addLicHelpOwn: 'เพิ่มใบอนุญาตพร้อมสำเนา ทีมฝึกอบรมจะตรวจสอบก่อนนับว่าใช้ได้',
+  sentToCheck: 'บันทึกแล้ว ทีมฝึกอบรมจะตรวจสอบ', yourLicences: 'ใบอนุญาตของคุณที่ต้องดำเนินการ', licToCheck: 'ใบอนุญาตที่รอคุณตรวจสอบ', teamLicences: 'ใบอนุญาตของทีมที่ใกล้หมดอายุ',
+  myLicences: 'ใบอนุญาตและใบรับรองของฉัน',
   title: 'ฝึกอบรม', dashboard: 'ภาพรวม', work: 'งานของฉัน', mine: 'การอบรมของฉัน', team: 'ทีมของฉัน', courses: 'หลักสูตร', records: 'บันทึกการอบรม',
   kpiOpen: 'ยังต้องอบรม', kpiOverdue: 'เกินกำหนด', kpiDoneMonth: 'อบรมแล้วเดือนนี้', kpiRate: 'อัตราการอบรม', kpiCourses: 'หลักสูตรที่ใช้', byCourse: 'แยกตามหลักสูตร', byUnit: 'แยกตามหน่วยงาน',
   overdue: 'เกินกำหนด', overdueLow: 'เกินกำหนด', failedRetake: 'ไม่ผ่าน ต้องอบรมใหม่', nothing: 'ไม่มีรายการ', allClear: 'ไม่มีงานที่รอคุณ', due: 'กำหนด', doneOn: 'อบรมเมื่อ', hoursShort: 'ชม.',
