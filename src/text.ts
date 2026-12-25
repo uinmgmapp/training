@@ -1,6 +1,17 @@
 import { lang } from './shared/i18n';
 
 const en = {
+  sessions: 'Sessions', noSessions: 'No sessions.', ss_planned: 'Planned', ss_now: 'On now', ss_toClose: 'To close', ss_done: 'Closed', ss_cancelled: 'Cancelled',
+  peopleWord: 'people', checkedWord: 'checked in', sComing: 'Planned', sPast: 'Closed and cancelled', newSession: 'Session',
+  sesHelp: 'Plan a session of a course, invite the people who still need it, and show the check-in QR on a screen. People scan it with the field app. Close the session with each person\'s result and their training is updated.',
+  when: 'When', place: 'Place', trainerWho: 'Trainer', capacity: 'Places', showQr: 'Show check-in QR', inviteNeeds: 'Invite everyone who needs it', invitePeople: 'Invite people',
+  closeSession: 'Close with results', cancelSession: 'Cancel session', attendees: 'People', walkIn: 'Walk-in', inAt: 'In at', byQr: 'QR', byTrainer: 'trainer', notIn: 'Not checked in',
+  notNeeded: 'already trained', unmark: 'Not here', markPresent: 'Here', uninvite: 'Take off the list', noAttendees: 'Nobody invited yet.',
+  placeHint: 'For example: meeting room 5', site: 'Site', outsideTrainer: 'Someone from outside', trainerName: 'Outside trainer\'s name', trainerNameHint: 'Only if the trainer is not on staff',
+  capacityHelp: 'Leave empty for no limit.', startsAt: 'Starts', endsAt: 'Ends', invitedN: '{n} people invited.', needsIt: 'needs it', onList: 'on the list', invite: 'Invite',
+  qrHelp: 'Open the field app, go to Self > Training > Check in, and scan this code. It changes every minute, so a photo of it stops working.', doneBtn: 'Done',
+  inWord: 'Checked in', closeHelp: 'Passed or attended finishes each person\'s training for this course (or adds a record if they did not need it). Failed keeps it open. Absent changes nothing.',
+  closedN: 'Session closed. Training updated for {n} people.', sesToClose: 'Sessions to close with results', mySessions: 'My sessions',
   licences: 'Licences', noLicences: 'No licences or certificates.', issued: 'Issued', expires: 'Expires', noExpiry: 'No expiry',
   ls_to_check: 'Waiting for check', ls_valid: 'Valid', ls_expiring: 'Expires soon', ls_expired: 'Expired', ls_rejected: 'Turned down', ls_verified: 'Valid', ls_replaced: 'Replaced', ls_removed: 'Removed',
   lToCheck: 'To check', lExpiring: 'Expiring or expired', lValid: 'Valid',
@@ -19,7 +30,7 @@ const en = {
   overdue: 'Overdue', overdueLow: 'overdue', failedRetake: 'Failed, retake', nothing: 'Nothing here.', allClear: 'Nothing waiting for you.', due: 'Due', doneOn: 'Done on', hoursShort: 'h',
   openCourse: 'Open course', yourTraining: 'Your training due soon', teamOverdue: 'Your team\'s overdue training', allOverdue: 'Overdue across the company', seeAll: 'See all',
   mineHelp: 'Training you need to take, with due dates. The HR Training Team records your result after each course.', toDo: 'To do', history: 'Finished and closed',
-  st_assigned: 'To do', st_done: 'Done', st_waived: 'Excused', st_cancelled: 'Cancelled', res_passed: 'Passed', res_attended: 'Attended', res_failed: 'Failed',
+  st_assigned: 'To do', st_done: 'Done', st_waived: 'Excused', st_cancelled: 'Cancelled', res_passed: 'Passed', res_attended: 'Attended', res_failed: 'Failed', res_absent: 'Absent',
   coursesHelp: 'Add a course, then add rules for who must take it. Rules give the course to the right people now and to anyone who later joins or moves into scope.',
   noCourses: 'No courses yet.', newCourse: 'New course', inactive: 'Not in use', rulesN: 'rules', doneN: 'done', openN: 'to do',
   cat_security_awareness: 'Security awareness', cat_safety: 'Safety', cat_compliance: 'Compliance', cat_onboarding: 'Onboarding', cat_skills: 'Skills', cat_leadership: 'Leadership', cat_other: 'Other',
@@ -45,6 +56,17 @@ const en = {
 };
 type Dict = typeof en;
 const th: Dict = {
+  sessions: 'รอบอบรม', noSessions: 'ไม่มีรอบอบรม', ss_planned: 'วางแผนแล้ว', ss_now: 'กำลังอบรม', ss_toClose: 'รอปิดรอบ', ss_done: 'ปิดแล้ว', ss_cancelled: 'ยกเลิก',
+  peopleWord: 'คน', checkedWord: 'เช็คอินแล้ว', sComing: 'วางแผนแล้ว', sPast: 'ปิดแล้วและยกเลิก', newSession: 'รอบอบรม',
+  sesHelp: 'วางแผนรอบอบรมของหลักสูตร เชิญคนที่ยังต้องอบรม และแสดง QR สำหรับเช็คอินบนจอ ผู้เข้าอบรมสแกนด้วยแอปภาคสนาม ปิดรอบพร้อมผลของแต่ละคนแล้วการอบรมของเขาจะอัปเดต',
+  when: 'เวลา', place: 'สถานที่', trainerWho: 'วิทยากร', capacity: 'จำนวนที่นั่ง', showQr: 'แสดง QR เช็คอิน', inviteNeeds: 'เชิญทุกคนที่ต้องอบรม', invitePeople: 'เชิญบุคคล',
+  closeSession: 'ปิดรอบพร้อมผล', cancelSession: 'ยกเลิกรอบ', attendees: 'ผู้เข้าอบรม', walkIn: 'มาเอง', inAt: 'เข้าเวลา', byQr: 'QR', byTrainer: 'วิทยากร', notIn: 'ยังไม่เช็คอิน',
+  notNeeded: 'อบรมแล้ว', unmark: 'ไม่มา', markPresent: 'มาแล้ว', uninvite: 'นำออกจากรายชื่อ', noAttendees: 'ยังไม่มีผู้ได้รับเชิญ',
+  placeHint: 'เช่น ห้องประชุม 5', site: 'ไซต์', outsideTrainer: 'วิทยากรภายนอก', trainerName: 'ชื่อวิทยากรภายนอก', trainerNameHint: 'เฉพาะเมื่อวิทยากรไม่ใช่พนักงาน',
+  capacityHelp: 'เว้นว่างถ้าไม่จำกัด', startsAt: 'เริ่ม', endsAt: 'สิ้นสุด', invitedN: 'เชิญแล้ว {n} คน', needsIt: 'ต้องอบรม', onList: 'อยู่ในรายชื่อ', invite: 'เชิญ',
+  qrHelp: 'เปิดแอปภาคสนาม ไปที่ ตัวฉัน > การฝึกอบรม > เช็คอิน แล้วสแกนรหัสนี้ รหัสเปลี่ยนทุกนาที รูปถ่ายของรหัสจึงใช้ไม่ได้', doneBtn: 'เสร็จ',
+  inWord: 'เช็คอินแล้ว', closeHelp: 'ผ่านหรือเข้าร่วมแล้วถือว่าอบรมหลักสูตรนี้เสร็จ (หรือเพิ่มบันทึกถ้าไม่ได้ต้องอบรม) ไม่ผ่านจะยังเปิดไว้ ขาดไม่เปลี่ยนแปลง',
+  closedN: 'ปิดรอบแล้ว อัปเดตการอบรมให้ {n} คน', sesToClose: 'รอบอบรมที่รอปิดพร้อมผล', mySessions: 'รอบอบรมของฉัน',
   licences: 'ใบอนุญาต', noLicences: 'ไม่มีใบอนุญาตหรือใบรับรอง', issued: 'ออกให้เมื่อ', expires: 'หมดอายุ', noExpiry: 'ไม่มีวันหมดอายุ',
   ls_to_check: 'รอตรวจสอบ', ls_valid: 'ใช้ได้', ls_expiring: 'ใกล้หมดอายุ', ls_expired: 'หมดอายุแล้ว', ls_rejected: 'ไม่รับ', ls_verified: 'ใช้ได้', ls_replaced: 'มีฉบับใหม่แล้ว', ls_removed: 'นำออกแล้ว',
   lToCheck: 'รอตรวจสอบ', lExpiring: 'ใกล้หมดอายุหรือหมดอายุ', lValid: 'ใช้ได้',
@@ -63,7 +85,7 @@ const th: Dict = {
   overdue: 'เกินกำหนด', overdueLow: 'เกินกำหนด', failedRetake: 'ไม่ผ่าน ต้องอบรมใหม่', nothing: 'ไม่มีรายการ', allClear: 'ไม่มีงานที่รอคุณ', due: 'กำหนด', doneOn: 'อบรมเมื่อ', hoursShort: 'ชม.',
   openCourse: 'เปิดหลักสูตร', yourTraining: 'การอบรมของคุณที่ใกล้ถึงกำหนด', teamOverdue: 'การอบรมของทีมที่เกินกำหนด', allOverdue: 'เกินกำหนดทั้งบริษัท', seeAll: 'ดูทั้งหมด',
   mineHelp: 'การอบรมที่คุณต้องเข้า พร้อมวันกำหนด ทีมฝึกอบรมของฝ่ายบุคคลจะบันทึกผลหลังจบแต่ละหลักสูตร', toDo: 'ต้องอบรม', history: 'อบรมแล้วและปิดแล้ว',
-  st_assigned: 'ต้องอบรม', st_done: 'อบรมแล้ว', st_waived: 'ได้รับการยกเว้น', st_cancelled: 'ยกเลิก', res_passed: 'ผ่าน', res_attended: 'เข้าร่วมแล้ว', res_failed: 'ไม่ผ่าน',
+  st_assigned: 'ต้องอบรม', st_done: 'อบรมแล้ว', st_waived: 'ได้รับการยกเว้น', st_cancelled: 'ยกเลิก', res_passed: 'ผ่าน', res_attended: 'เข้าร่วมแล้ว', res_failed: 'ไม่ผ่าน', res_absent: 'ขาด',
   coursesHelp: 'เพิ่มหลักสูตร แล้วเพิ่มกฎว่าใครต้องอบรม กฎจะมอบหมายหลักสูตรให้คนที่ตรงเงื่อนไขทันที และให้คนที่เข้างานหรือย้ายเข้ามาภายหลัง',
   noCourses: 'ยังไม่มีหลักสูตร', newCourse: 'หลักสูตรใหม่', inactive: 'ไม่ใช้แล้ว', rulesN: 'กฎ', doneN: 'อบรมแล้ว', openN: 'ต้องอบรม',
   cat_security_awareness: 'ความตระหนักด้านความปลอดภัยสารสนเทศ', cat_safety: 'ความปลอดภัย', cat_compliance: 'การปฏิบัติตามข้อกำหนด', cat_onboarding: 'ปฐมนิเทศ', cat_skills: 'ทักษะ', cat_leadership: 'ภาวะผู้นำ', cat_other: 'อื่นๆ',

@@ -3,7 +3,8 @@ import './shared/styles.css';
 import './app.css';
 import { sb, whoami, errText, type Whoami } from './shared/supabase';
 import { requireSession, signOut, notice, ensureMfa } from './shared/auth';
-import { h, mount, toast, fmtDate } from './shared/ui';
+import { h, mount, toast, fmtDate, fmtDateTime } from './shared/ui';
+import QRCode from 'qrcode';
 import { t, lang } from './shared/i18n';
 import { shell, card, field, sheet } from './shared/shell';
 import { navGroups } from './shared/nav';
@@ -20,7 +21,7 @@ type Asg = { id: string; course_id: string; course_code: string; course_title: s
 type Person = { id: string; employee_no: string | null; full_name: string; position: string | null; unit_id: string | null; unit_name: string | null; supervisor_id: string | null; status: string };
 type Unit = { id: string; code: string; name: string; parent_id: string | null };
 
-const TABS = ['dashboard', 'work', 'mine', 'team', 'courses', 'records', 'licences'] as const;
+const TABS = ['dashboard', 'work', 'mine', 'team', 'courses', 'sessions', 'records', 'licences'] as const;
 type Tab = typeof TABS[number];
 const KINDS = ['classroom', 'online', 'on_the_job', 'external'];
 const CATS = ['security_awareness', 'safety', 'compliance', 'onboarding', 'skills', 'leadership', 'other'];
@@ -48,12 +49,12 @@ const late = (a: Asg) => a.status === 'assigned' && a.due_on < today();
 const kpi = (v: string | number, l: string, tone = '', go?: () => void) =>
   h(go ? 'button' : 'div', { class: `kpi ${tone}`, onclick: go }, h('div', { class: 'v' }, v), h('div', { class: 'l' }, l));
 const pct = (a: number, b: number) => (b ? Math.round(a / b * 100) + '%' : '—');
-const goTab = (k: Tab) => { tab = k; courseOpen = null; picked.clear(); history.replaceState(null, '', '#' + k); render(); };
+const goTab = (k: Tab) => { tab = k; courseOpen = null; sesOpen = null; picked.clear(); history.replaceState(null, '', '#' + k); render(); };
 const statusPill = (a: Asg) => h('span', { class: `pill ${a.status === 'done' ? 'grn' : late(a) ? 'red' : a.status === 'assigned' ? 'amb' : ''}` },
   a.status === 'assigned' ? (late(a) ? tx('overdue') : a.result === 'failed' ? tx('failedRetake') : tx('st_assigned')) : a.status === 'done' ? tx(a.result === 'attended' ? 'res_attended' : 'res_passed') : tx(('st_' + a.status) as TKey));
 const mineOpen = () => asgs.filter((a) => a.employee_id === myId() && a.status === 'assigned');
 const teamLate = () => asgs.filter((a) => a.supervisor_id === myId() && late(a));
-const dueCount = () => mineOpen().filter((a) => a.due_on <= addDays(7)).length + (hasReports() ? teamLate().length : 0) + myLicAlerts().length + toCheck().length;
+const dueCount = () => mineOpen().filter((a) => a.due_on <= addDays(7)).length + (hasReports() ? teamLate().length : 0) + myLicAlerts().length + toCheck().length + toClose().length;
 
 async function rpc<T = unknown>(fn: string, args: Record<string, unknown>): Promise<T> {
   const { data, error } = await sb.rpc(fn, args);
@@ -66,13 +67,13 @@ async function start() {
   try { me = await whoami(); } catch (e) { notice(root, tx('title'), errText(e)); return; }
   if (!me.employee) { notice(root, tx('title'), t('notLinked'), h('button', { class: 'go', onclick: signOut }, t('signOut'))); return; }
   await loadAll();
-  if (!isTeam() && ['courses', 'records', 'licences'].includes(tab)) tab = 'mine';
+  if (!isTeam() && ['courses', 'sessions', 'records', 'licences'].includes(tab)) tab = 'mine';
   if (!isTeam() && tab === 'dashboard' && !hasReports()) tab = 'mine';
   render();
 }
 
 async function loadAll() {
-  const [c, r, a, p, u, li, st] = await Promise.all([
+  const [c, r, a, p, u, li, st, ss, sp, si] = await Promise.all([
     sb.from('trn_courses').select('*').order('code'),
     isTeam() ? sb.from('trn_rules').select('*').order('created_at') : Promise.resolve({ data: [], error: null }),
     sb.from('trn_assignments').select('*').order('due_on').limit(20000),
@@ -80,23 +81,28 @@ async function loadAll() {
     isTeam() ? sb.from('units').select('id, code, name, parent_id').eq('active', true).order('code') : Promise.resolve({ data: [], error: null }),
     sb.from('trn_licences').select('*').in('status', ['to_check', 'verified', 'rejected']).order('expires_on').limit(10000),
     sb.rpc('trn_settings'),
+    sb.from('trn_sessions').select('*').order('starts_at', { ascending: false }).limit(1000),
+    sb.from('trn_session_people').select('*').limit(20000),
+    isTeam() ? sb.from('sites').select('id, code, name').order('code') : Promise.resolve({ data: [], error: null }),
   ]);
-  for (const x of [c, r, a, p, u, li, st]) if (x.error) throw x.error;
-  courses = c.data as Course[]; rules = r.data as Rule[]; asgs = a.data as Asg[]; people = (p.data as Person[]).filter((x) => x.status === 'active'); units = u.data as Unit[]; lics = li.data as Lic[]; remindDays = Number((st.data as { remind_days?: number } | null)?.remind_days ?? 60);
+  for (const x of [c, r, a, p, u, li, st, ss, sp, si]) if (x.error) throw x.error;
+  courses = c.data as Course[]; rules = r.data as Rule[]; asgs = a.data as Asg[]; people = (p.data as Person[]).filter((x) => x.status === 'active'); units = u.data as Unit[]; lics = li.data as Lic[]; sess = ss.data as Ses[]; sesP = sp.data as SesP[]; sites = si.data as Site[];
+  if (sesOpen) sesOpen = sess.find((x) => x.id === sesOpen!.id) ?? null;
+  remindDays = Number((st.data as { remind_days?: number } | null)?.remind_days ?? 60);
   if (courseOpen) courseOpen = courses.find((x) => x.id === courseOpen!.id) ?? null;
 }
 async function refresh() { await loadAll(); render(); }
 
 function render() {
-  const tabs = TABS.filter((k) => !['dashboard', 'work'].includes(k) && (k !== 'team' || hasReports()) && (!['courses', 'records', 'licences'].includes(k) || isTeam()));
+  const tabs = TABS.filter((k) => !['dashboard', 'work'].includes(k) && (k !== 'team' || hasReports()) && (!['courses', 'sessions', 'records', 'licences'].includes(k) || isTeam()));
   const view = shell({
     root, active: tab === 'dashboard' ? 'dash' : tab === 'work' ? 'work' : 'trn', brand: tx('title'),
     groups: navGroups(me, '../', { dash: { href: undefined, onclick: () => goTab('dashboard') }, work: { href: undefined, onclick: () => goTab('work'), count: dueCount() || undefined } }),
-    title: courseOpen ? `${courseOpen.code} · ${cTitle(courseOpen)}` : tx(tab), crumb: tx('title'), user: me.employee?.email ?? '', onLang: render, tab,
+    title: sesOpen ? `${sesOpen.ref} · ${cTitle(sesOpen)}` : courseOpen ? `${courseOpen.code} · ${cTitle(courseOpen)}` : tx(tab), crumb: tx('title'), user: me.employee?.email ?? '', onLang: render, tab,
     acts: tab === 'courses' && !courseOpen && isAdmin() ? [h('button', { class: 'btn p', onclick: () => editCourse() }, '+ ' + tx('newCourse'))] : [],
     tabs: tabs.map((k) => ({ key: k, label: tx(k), onclick: () => goTab(k) })),
   });
-  mount(view, courseOpen ? courseView(courseOpen) : tab === 'dashboard' ? dashboardView() : tab === 'work' ? workView() : tab === 'mine' ? mineView()
+  mount(view, sesOpen ? sessionView(sesOpen) : tab === 'sessions' ? sessionsView() : courseOpen ? courseView(courseOpen) : tab === 'dashboard' ? dashboardView() : tab === 'work' ? workView() : tab === 'mine' ? mineView()
     : tab === 'team' ? teamView() : tab === 'courses' ? coursesView() : tab === 'licences' ? licencesView() : recordsView());
 }
 
@@ -150,9 +156,12 @@ function workView() {
   const mine = mineOpen().filter((a) => a.due_on <= addDays(30));
   const team = hasReports() ? teamLate() : [];
   const toRecord = isTeam() ? asgs.filter(late) : [];
-  const ml = myLicAlerts(), tl = hasReports() ? teamLicAlerts() : [], tc = toCheck();
-  if (!mine.length && !team.length && !toRecord.length && !ml.length && !tl.length && !tc.length) return h('div', { class: 'empty' }, tx('allClear'));
+  const ml = myLicAlerts(), tl = hasReports() ? teamLicAlerts() : [], tc = toCheck(), cl = toClose();
+  const ms = mySes().filter((x) => x.s.status === 'planned' && x.s.ends_at >= nowIso()).map((x) => x.s);
+  if (!mine.length && !team.length && !toRecord.length && !ml.length && !tl.length && !tc.length && !cl.length && !ms.length) return h('div', { class: 'empty' }, tx('allClear'));
   return [
+    cl.length ? card(`${tx('sesToClose')} (${cl.length})`, sesList(cl), { flush: true }) : null,
+    ms.length ? card(`${tx('mySessions')} (${ms.length})`, sesList(ms), { flush: true }) : null,
     ml.length ? card(`${tx('yourLicences')} (${ml.length})`, licList(ml, false), { flush: true }) : null,
     tc.length ? card(`${tx('licToCheck')} (${tc.length})`, licList(tc), { flush: true }) : null,
     mine.length ? card(`${tx('yourTraining')} (${mine.length})`, asgList(mine, { who: false }), { flush: true }) : null,
@@ -165,7 +174,10 @@ function workView() {
 function mineView() {
   const mine = asgs.filter((a) => a.employee_id === myId());
   const open = mine.filter((a) => a.status === 'assigned'), done = mine.filter((a) => a.status !== 'assigned').sort((a, b) => (b.completed_on ?? '').localeCompare(a.completed_on ?? ''));
+  const ms = mySes().sort((a, b) => b.s.starts_at.localeCompare(a.s.starts_at));
   return [h('div', { class: 'banner info' }, tx('mineHelp')),
+    ms.length ? card(tx('mySessions'), h('ul', { class: 'list' }, ms.map(({ p, s: x }) => h('li', null, h('div', { class: 'grow' }, h('div', null, h('b', null, cTitle(x)), ` · ${dt(x.starts_at)}`),
+      h('div', { class: 'xs mut' }, [x.place, x.site_name, x.trainer].filter(Boolean).join(' · '))), p.result ? h('span', { class: 'pill' }, tx(('res_' + p.result) as TKey)) : p.checked_in_at ? h('span', { class: 'pill grn' }, tx('inWord')) : sesPill(x)))), { flush: true }) : null,
     card(`${tx('toDo')} (${open.length})`, asgList(open, { who: false }), { flush: true }),
     card(`${tx('history')} (${done.length})`, asgList(done, { who: false }), { flush: true }),
     card(tx('myLicences'), licList(lics.filter((l) => l.employee_id === myId()), false), { flush: true, acts: [h('button', { class: 'btn sm p', onclick: () => editLic() }, '+ ' + tx('addMyLicence'))] })];
@@ -206,7 +218,8 @@ function courseView(c: Course) {
     h('div', { class: 'filters' }, h('button', { class: 'btn', onclick: () => { courseOpen = null; picked.clear(); render(); } }, '← ' + tx('courses')),
       isAdmin() ? h('button', { class: 'btn', onclick: () => editCourse(c) }, t('edit')) : null,
       isAdmin() && c.active ? h('button', { class: 'btn', onclick: () => editRule(c) }, '+ ' + tx('addRule')) : null,
-      c.active ? h('button', { class: 'btn', onclick: () => assignPeople(c) }, '+ ' + tx('assignPeople')) : null),
+      c.active ? h('button', { class: 'btn', onclick: () => assignPeople(c) }, '+ ' + tx('assignPeople')) : null,
+      c.active ? h('button', { class: 'btn', onclick: () => editSession(undefined, c.id) }, '+ ' + tx('newSession')) : null),
     c.category === 'security_awareness' ? h('div', { class: 'banner info' }, tx('awarenessNote')) : null,
     h('div', { class: 'grid2' },
       card(tx('details'), h('dl', { class: 'dl' }, rowsC.filter(([, v]) => v).flatMap(([a, b]) => [h('dt', null, a), h('dd', null, b as string)]))),
@@ -485,6 +498,174 @@ function editLic(l?: Lic, renews?: Lic) {
         course_id: course.value, note: note.value, file_path: path, renews_id: renews?.id ?? '' } });
       close(); toast(emp === myId() ? tx('sentToCheck') : tx('saved')); await refresh();
     } catch { /* shown */ }
+  });
+}
+
+// ---------- sessions ----------
+type Ses = { id: string; ref: string; course_id: string; course_code: string; course_title: string; course_title_th: string | null; pass_mark: number | null;
+  starts_at: string; ends_at: string; place: string | null; site_id: string | null; site_name: string | null; trainer_id: string | null; trainer_name: string | null; trainer: string | null;
+  capacity: number | null; status: 'planned' | 'done' | 'cancelled'; note: string | null; people_n: number; checked_n: number };
+type SesP = { session_id: string; employee_id: string; employee_no: string | null; full_name: string; position: string | null; unit_name: string | null; invited: boolean;
+  checked_in_at: string | null; check_in_how: string | null; result: string | null; score: number | null; needs_it: boolean };
+type Site = { id: string; code: string; name: string };
+let sess: Ses[] = [], sesP: SesP[] = [], sites: Site[] = [];
+let sesOpen: Ses | null = null;
+let sTab: 'coming' | 'past' = 'coming';
+const nowIso = () => new Date().toISOString();
+const dt = (iso: string) => fmtDateTime(iso, lang);
+const sesPill = (s: Ses) => h('span', { class: `pill ${s.status === 'done' ? 'grn' : s.status === 'cancelled' ? '' : s.starts_at <= nowIso() && s.ends_at >= nowIso() ? 'amb' : ''}` },
+  s.status === 'planned' ? (s.starts_at <= nowIso() && s.ends_at >= nowIso() ? tx('ss_now') : s.ends_at < nowIso() ? tx('ss_toClose') : tx('ss_planned')) : tx(('ss_' + s.status) as TKey));
+const mySes = () => sesP.filter((p) => p.employee_id === myId()).map((p) => ({ p, s: sess.find((s) => s.id === p.session_id) })).filter((x): x is { p: SesP; s: Ses } => Boolean(x.s && x.s.status !== 'cancelled'));
+const toClose = () => (isTeam() ? sess.filter((s) => s.status === 'planned' && s.ends_at < nowIso()) : []);
+
+function sesList(list: Ses[]) {
+  if (!list.length) return h('div', { class: 'empty' }, tx('noSessions'));
+  return h('ul', { class: 'list' }, list.map((s) => h('li', { class: isTeam() ? 'r' : '', onclick: isTeam() ? () => { sesOpen = s; tab = 'sessions'; courseOpen = null; render(); } : undefined },
+    h('div', { class: 'grow' },
+      h('div', null, h('span', { class: 'ref' }, s.ref), ' ', h('b', null, cTitle(s)), ` · ${dt(s.starts_at)}`),
+      h('div', { class: 'xs mut' }, [s.place, s.site_name, s.trainer, `${s.people_n}${s.capacity ? '/' + s.capacity : ''} ${tx('peopleWord')}`, s.checked_n ? `${s.checked_n} ${tx('checkedWord')}` : null].filter(Boolean).join(' · '))),
+    sesPill(s))));
+}
+
+function sessionsView() {
+  const coming = sess.filter((s) => s.status === 'planned').sort((a, b) => a.starts_at.localeCompare(b.starts_at));
+  const past = sess.filter((s) => s.status !== 'planned').sort((a, b) => b.starts_at.localeCompare(a.starts_at));
+  return [
+    h('div', { class: 'ptabs' }, ([['coming', tx('sComing'), coming.length], ['past', tx('sPast'), past.length]] as const).map(([k, l, n]) =>
+      h('button', { class: sTab === k ? 'on' : '', onclick: () => { sTab = k; render(); } }, l, h('span', { class: 'n' }, String(n))))),
+    h('div', { class: 'banner info' }, tx('sesHelp')),
+    card(null, sesList(sTab === 'coming' ? coming : past.slice(0, 200)), { flush: true, acts: [h('button', { class: 'btn sm p', onclick: () => editSession() }, '+ ' + tx('newSession'))] }),
+  ];
+}
+
+function sessionView(s: Ses) {
+  const ps = sesP.filter((p) => p.session_id === s.id).sort((a, b) => a.full_name.localeCompare(b.full_name));
+  const open = s.status === 'planned';
+  const started = s.starts_at <= nowIso();
+  const rows: [string, string | null][] = [[tx('course'), `${s.course_code} · ${cTitle(s)}`], [tx('when'), `${dt(s.starts_at)} – ${fmtDateTime(s.ends_at, lang).slice(-5)}`],
+    [tx('place'), [s.place, s.site_name].filter(Boolean).join(' · ') || null], [tx('trainerWho'), s.trainer], [tx('capacity'), s.capacity ? String(s.capacity) : null], [tx('note'), s.note]];
+  return [
+    h('div', { class: 'filters' }, h('button', { class: 'btn', onclick: () => { sesOpen = null; render(); } }, '← ' + tx('sessions')),
+      open ? h('button', { class: 'btn p', onclick: () => showQr(s) }, '▣ ' + tx('showQr')) : null,
+      open ? h('button', { class: 'btn', onclick: () => inviteNeeds(s) }, tx('inviteNeeds')) : null,
+      open ? h('button', { class: 'btn', onclick: () => invitePick(s) }, '+ ' + tx('invitePeople')) : null,
+      open ? h('button', { class: 'btn', onclick: () => editSession(s) }, t('edit')) : null,
+      open && started ? h('button', { class: 'btn p', onclick: () => closeSession(s, ps) }, tx('closeSession')) : null,
+      open ? h('button', { class: 'btn ghost', onclick: () => cancelSession(s) }, tx('cancelSession')) : null),
+    h('div', { class: 'row' }, sesPill(s)),
+    card(null, h('dl', { class: 'dl' }, rows.filter(([, v]) => v).flatMap(([a, b]) => [h('dt', null, a), h('dd', null, b as string)]))),
+    card(`${tx('attendees')} (${ps.length}) · ${ps.filter((p) => p.checked_in_at).length} ${tx('checkedWord')}`, ps.length ? h('ul', { class: 'list' }, ps.map((p) => h('li', null,
+      h('div', { class: 'grow' }, h('div', null, h('b', null, p.full_name), p.unit_name ? ` · ${p.unit_name}` : '', !p.invited ? [' ', h('span', { class: 'pill' }, tx('walkIn'))] : null),
+        h('div', { class: 'xs mut' }, [p.checked_in_at ? `${tx('inAt')} ${fmtDateTime(p.checked_in_at, lang).slice(-5)} (${tx(p.check_in_how === 'qr' ? 'byQr' : 'byTrainer')})` : tx('notIn'),
+          p.result ? tx(('res_' + p.result) as TKey) + (p.score != null ? ` ${p.score}%` : '') : null, !p.needs_it && !p.result ? tx('notNeeded') : null].filter(Boolean).join(' · '))),
+      open ? h('button', { class: p.checked_in_at ? 'btn sm' : 'btn sm p', onclick: () => markPresent(s, p.employee_id, !p.checked_in_at) }, p.checked_in_at ? tx('unmark') : tx('markPresent')) : null,
+      open && !p.checked_in_at ? h('button', { class: 'btn sm ghost', title: tx('uninvite'), onclick: () => uninvite(s, p.employee_id) }, '×') : null))) : h('div', { class: 'empty' }, tx('noAttendees')), { flush: true }),
+  ];
+}
+
+function editSession(s?: Ses, courseId?: string) {
+  const local = (iso: string) => { const x = new Date(new Date(iso).getTime() + 7 * 3600e3); return x.toISOString().slice(0, 16); };
+  const toIso = (v: string) => new Date(v + ':00+07:00').toISOString();
+  const course = h('select', { required: true }, courses.filter((c) => c.active || c.id === s?.course_id).map((c) => opt(c.id, `${c.code} · ${cTitle(c)}`, c.id === (s?.course_id ?? courseId)))) as HTMLSelectElement;
+  const start = h('input', { type: 'datetime-local', required: true, value: s ? local(s.starts_at) : `${addDays(7)}T09:00` }) as HTMLInputElement;
+  const end = h('input', { type: 'datetime-local', required: true, value: s ? local(s.ends_at) : `${addDays(7)}T12:00` }) as HTMLInputElement;
+  const place = h('input', { value: s?.place ?? '', placeholder: tx('placeHint') }) as HTMLInputElement;
+  const site = h('select', null, opt('', '—', !s?.site_id), sites.map((x) => opt(x.id, `${x.code} · ${x.name}`, x.id === s?.site_id))) as HTMLSelectElement;
+  const trainer = h('select', null, opt('', tx('outsideTrainer'), !s?.trainer_id), people.map((p) => opt(p.id, p.full_name, p.id === s?.trainer_id))) as HTMLSelectElement;
+  const tname = h('input', { value: s?.trainer_name ?? '', placeholder: tx('trainerNameHint') }) as HTMLInputElement;
+  const cap = h('input', { type: 'number', min: 1, value: s?.capacity ?? '' }) as HTMLInputElement;
+  const note = h('input', { value: s?.note ?? '' }) as HTMLInputElement;
+  const { close } = sheet(s ? `${t('edit')} · ${s.ref}` : tx('newSession'), [h('div', { class: 'fg' }, field(tx('course'), course), field(tx('startsAt'), start), field(tx('endsAt'), end),
+    field(tx('place'), place), field(tx('site'), site), field(tx('trainerWho'), trainer), field(tx('trainerName'), tname), field(tx('capacity'), cap, { help: tx('capacityHelp') }), field(tx('note'), note))] as Node[],
+  [h('button', { type: 'submit', class: 'btn p' }, t('save'))], async () => {
+    if (!(await ensureMfa(root, render))) return;
+    try {
+      const r = await rpc<Ses>('trn_session_save', { p: { id: s?.id ?? '', course_id: course.value, starts_at: toIso(start.value), ends_at: toIso(end.value), place: place.value, site_id: site.value,
+        trainer_id: trainer.value, trainer_name: trainer.value ? '' : tname.value, capacity: cap.value, note: note.value } });
+      close(); toast(tx('saved')); await loadAll(); tab = 'sessions'; courseOpen = null; sesOpen = sess.find((x) => x.id === r.id) ?? null; render();
+    } catch { /* shown */ }
+  });
+}
+
+async function inviteNeeds(s: Ses) {
+  if (!(await ensureMfa(root, render))) return;
+  try { const n = await rpc<number>('trn_session_invite', { p_session: s.id, p_people: null }); toast(tx('invitedN').replace('{n}', String(n))); await refresh(); } catch { /* shown */ }
+}
+
+function invitePick(s: Ses) {
+  const chosen = new Set<string>();
+  const on = new Set(sesP.filter((p) => p.session_id === s.id).map((p) => p.employee_id));
+  const needs = new Set(asgs.filter((a) => a.course_id === s.course_id && a.status === 'assigned').map((a) => a.employee_id));
+  const search = h('input', { type: 'search', placeholder: tx('searchPeople') }) as HTMLInputElement;
+  const ul = h('ul', { class: 'list pick' });
+  const draw = () => {
+    const q = search.value.toLowerCase();
+    ul.replaceChildren(...people.filter((p) => !q || [p.full_name, p.employee_no ?? '', p.unit_name ?? ''].some((v) => v.toLowerCase().includes(q)))
+      .sort((a, b) => Number(needs.has(b.id)) - Number(needs.has(a.id)) || a.full_name.localeCompare(b.full_name)).map((p) => {
+        const cb = h('input', { type: 'checkbox', checked: chosen.has(p.id) || undefined, disabled: on.has(p.id) || undefined }) as HTMLInputElement;
+        cb.addEventListener('change', () => { if (cb.checked) chosen.add(p.id); else chosen.delete(p.id); });
+        return h('li', null, h('label', { class: 'chk grow' }, cb, ' ', h('span', null, p.full_name, h('span', { class: 'xs mut' },
+          ` · ${[p.unit_name, needs.has(p.id) ? tx('needsIt') : null, on.has(p.id) ? tx('onList') : null].filter(Boolean).join(' · ')}`))));
+      }));
+  };
+  search.addEventListener('input', draw); draw();
+  const { close } = sheet(`${tx('invitePeople')} · ${s.ref}`, [search, ul], [h('button', { type: 'submit', class: 'btn p' }, tx('invite'))], async () => {
+    if (!chosen.size) { toast(tx('pickSomeone'), 'err'); return; }
+    if (!(await ensureMfa(root, render))) return;
+    try { const n = await rpc<number>('trn_session_invite', { p_session: s.id, p_people: [...chosen] }); close(); toast(tx('invitedN').replace('{n}', String(n))); await refresh(); } catch { /* shown */ }
+  });
+}
+
+async function markPresent(s: Ses, emp: string, present: boolean) {
+  if (!(await ensureMfa(root, render))) return;
+  try { await rpc('trn_session_mark', { p_session: s.id, p_emp: emp, p_present: present }); await refresh(); } catch { /* shown */ }
+}
+async function uninvite(s: Ses, emp: string) {
+  if (!(await ensureMfa(root, render))) return;
+  try { await rpc('trn_session_uninvite', { p_session: s.id, p_emp: emp }); await refresh(); } catch { /* shown */ }
+}
+
+/** A big check-in QR that changes every minute, so a photo of it stops working. People scan it with the field app. */
+function showQr(s: Ses) {
+  const img = h('img', { class: 'bigqr', alt: tx('showQr') }) as HTMLImageElement;
+  const count = h('div', { class: 'sm' });
+  let timer = 0;
+  const draw = async () => {
+    try {
+      const code = await rpc<string>('trn_session_qr', { p_session: s.id });
+      img.src = await QRCode.toDataURL(code, { margin: 1, width: 520, errorCorrectionLevel: 'M' });
+      const { data } = await sb.from('trn_session_people').select('employee_id', { count: 'exact', head: false }).eq('session_id', s.id).not('checked_in_at', 'is', null);
+      count.textContent = `${(data ?? []).length} ${tx('checkedWord')}`;
+    } catch { window.clearInterval(timer); }
+  };
+  const { close } = sheet(`${s.ref} · ${cTitle(s)}`, [h('div', { class: 'qrbox' }, img, h('div', { class: 'mut sm' }, tx('qrHelp')), count)],
+    [h('button', { type: 'button', class: 'btn', onclick: () => { window.clearInterval(timer); close(); void refresh(); } }, tx('doneBtn'))]);
+  void draw(); timer = window.setInterval(draw, 30_000);
+  const dlg = document.querySelector('dialog.sheet:last-of-type');
+  dlg?.addEventListener('close', () => window.clearInterval(timer));
+}
+
+function closeSession(s: Ses, ps: SesP[]) {
+  const rowsIn = ps.map((p) => {
+    const res = h('select', null, ['passed', 'attended', 'failed', 'absent'].map((r) => opt(r, tx(('res_' + r) as TKey), r === (p.checked_in_at ? (s.pass_mark != null ? 'passed' : 'attended') : 'absent')))) as HTMLSelectElement;
+    const sc = h('input', { type: 'number', min: 0, max: 100, class: 'num', placeholder: s.pass_mark != null ? `≥ ${s.pass_mark}` : '' }) as HTMLInputElement;
+    return { p, res, sc, row: h('li', null, h('div', { class: 'grow' }, h('div', null, p.full_name), h('div', { class: 'xs mut' }, p.checked_in_at ? tx('inWord') : tx('notIn'))), res, sc) };
+  });
+  const { close } = sheet(`${tx('closeSession')} · ${s.ref}`, [h('div', { class: 'mut sm' }, tx('closeHelp')), h('ul', { class: 'list' }, rowsIn.map((r) => r.row))] as Node[],
+    [h('button', { type: 'submit', class: 'btn p' }, tx('closeSession'))], async () => {
+      if (!(await ensureMfa(root, render))) return;
+      try {
+        const n = await rpc<number>('trn_session_close', { p_session: s.id, p_results: rowsIn.map((r) => ({ employee_id: r.p.employee_id, result: r.res.value, score: r.sc.value })) });
+        close(); toast(tx('closedN').replace('{n}', String(n))); await refresh();
+      } catch { /* shown */ }
+    });
+}
+
+function cancelSession(s: Ses) {
+  const why = h('input', { required: true, placeholder: tx('whyHint') }) as HTMLInputElement;
+  const { close } = sheet(`${tx('cancelSession')} · ${s.ref}`, [field(tx('whyHint'), why, { full: true })], [h('button', { type: 'submit', class: 'btn d' }, tx('cancelSession'))], async () => {
+    if (!(await ensureMfa(root, render))) return;
+    try { await rpc('trn_session_cancel', { p_session: s.id, p_note: why.value }); close(); toast(tx('saved')); await refresh(); } catch { /* shown */ }
   });
 }
 

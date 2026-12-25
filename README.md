@@ -8,6 +8,8 @@ Access: Admin > Employees > Access, platform `training`, role `admin` (runs cour
 
 Part 2 (live): licences and certificates. Each has issue and expiry dates and the scanned copy (private bucket trn-licences, folder per person); no licence or ID numbers are kept. People add their own and the Training Team checks them (nobody checks their own); renewing replaces the old one. Expiring ones show in My work for the person, their manager and the Training Team (reminder days set in Licences). Shown on the Employee portal, the HR record and the field app.
 
-Next parts: sessions and QR attendance, self-learning and quizzes, reports and security awareness results to eGRC (CTL-014).
+Part 3 (live): sessions. Plan a session of a course (time, place, site, trainer, places), invite everyone who still needs it or pick people, show a check-in QR that changes every minute (signed per session; the secret is never readable), and people check in with the field app (Self > Training > Check in, or any scan; works offline within the code's minute). The trainer can mark people present or add walk-ins, then closes the session with each result, which updates their training.
+
+Next parts: self-learning and quizzes, reports and security awareness results to eGRC (CTL-014).
 
 Data lives in the core Supabase project (schema `trn`, migration `20261225200000_training.sql` in uinmgmapp.github.io). Shared code in `src/shared` is copied from the portal repo's `packages/shared`.
