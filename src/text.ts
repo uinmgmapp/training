@@ -1,6 +1,19 @@
 import { lang } from './shared/i18n';
 
 const en = {
+  center: 'Learning center', started: 'Started', notStarted: 'Not started', featured: 'Featured', hasQuiz: 'quiz', coursesWord: 'courses', openRes: 'Open', iHaveRead: 'I have read this',
+  whoRead: 'Who has read it', confirmBy: 'confirm by', confirmedWord: 'confirmed', openedWord: 'opened', openFirst: 'Open it first, then confirm you have read it.',
+  ackConfirm: 'Confirm that you have read and understood "{t}"?', ackDone: 'Thank you. Your confirmation is recorded.', searchCenter: 'Search courses, paths and resources',
+  cCourses: 'Courses', cPaths: 'Learning paths', cResources: 'Resources', myHours: 'My learning hours this year', coursesDoneYear: 'Courses finished this year', toConfirm: 'To confirm',
+  allCats: 'All categories', noLibCourses: 'No courses to take yet.', libHelpAdmin: 'Courses show here when they have a reading, video or quiz and are open to anyone.',
+  noPaths: 'No learning paths yet.', newPath: 'Learning path', noResources: 'No resources yet.', newResource: 'Resource', givePath: 'Give this path', coursesDone: 'courses done',
+  noPathRules: 'Not given to anyone yet. Give the path to everyone, a unit, a position or new joiners.', pathName: 'Path name', pathNameTh: 'Path name (Thai)', addCourseToPath: '+ Add a course',
+  showFeatured: 'Show at the top of the Learning center', pathActive: 'Active', resName: 'Name', resNameTh: 'Name (Thai)', languageF: 'Language', resFile: 'File (PDF)',
+  resFileHelp: 'A PDF up to 50 MB, or give a link instead.', resLinkHelp: 'A video, recording or web page. Must start with https://', ackSec: 'Read and confirm',
+  ackWho: 'Who must confirm they read it', ackWhoHelp: 'They see it under To confirm until they open it and press I have read this.', ackDays: 'Days to confirm',
+  askAgain: 'Ask everyone to confirm again (for a new version)', resActive: 'Active', resNeedOne: 'Attach a PDF or give a link.', notYet: 'Not yet', everyoneRead: 'Everyone has confirmed.',
+  rk_document: 'Document', rk_video: 'Video', rk_recording: 'Recording', rk_link: 'Web page', lg_en: 'English', lg_th: 'Thai', lg_both: 'English and Thai',
+  as_none: 'No one, just to read', as_everyone: 'Everyone', as_unit: 'A unit and the units under it', as_position: 'A position',
   mode: 'Where', mode_onsite: 'On site', mode_online: 'Online', mode_hybrid: 'On site and online', meetingLink: 'Meeting link', meetingHelp: 'The Teams, Zoom or Meet link. Must start with https://',
   joinCall: 'Join the call', checkInBtn: 'Check in', pinHelp: 'Type the 6-digit code shown on the trainer\'s screen.', pinWrong: 'That code is not right. Check the screen and try again.',
   checkedInOk: 'You are checked in.', byCode: 'code', orType: 'Or type this code in Training:', pinScreenHelp: 'People on a computer go to Training > My training and press Check in. The code changes every minute.',
@@ -74,6 +87,19 @@ const en = {
 };
 type Dict = typeof en;
 const th: Dict = {
+  center: 'ศูนย์การเรียนรู้', started: 'เริ่มแล้ว', notStarted: 'ยังไม่เริ่ม', featured: 'แนะนำ', hasQuiz: 'มีแบบทดสอบ', coursesWord: 'หลักสูตร', openRes: 'เปิด', iHaveRead: 'ฉันอ่านแล้ว',
+  whoRead: 'ใครอ่านแล้ว', confirmBy: 'ยืนยันภายใน', confirmedWord: 'ยืนยันแล้ว', openedWord: 'เปิดแล้ว', openFirst: 'เปิดอ่านก่อน แล้วจึงยืนยันว่าอ่านแล้ว',
+  ackConfirm: 'ยืนยันว่าคุณได้อ่านและเข้าใจ "{t}" แล้ว?', ackDone: 'ขอบคุณ บันทึกการยืนยันของคุณแล้ว', searchCenter: 'ค้นหาหลักสูตร เส้นทางการเรียนรู้ และแหล่งเรียนรู้',
+  cCourses: 'หลักสูตร', cPaths: 'เส้นทางการเรียนรู้', cResources: 'แหล่งเรียนรู้', myHours: 'ชั่วโมงเรียนรู้ของฉันปีนี้', coursesDoneYear: 'หลักสูตรที่จบปีนี้', toConfirm: 'รอยืนยันการอ่าน',
+  allCats: 'ทุกหมวด', noLibCourses: 'ยังไม่มีหลักสูตรให้เรียน', libHelpAdmin: 'หลักสูตรจะแสดงที่นี่เมื่อมีเอกสาร วิดีโอ หรือแบบทดสอบ และเปิดให้ทุกคน',
+  noPaths: 'ยังไม่มีเส้นทางการเรียนรู้', newPath: 'เส้นทางการเรียนรู้', noResources: 'ยังไม่มีแหล่งเรียนรู้', newResource: 'แหล่งเรียนรู้', givePath: 'มอบหมายเส้นทางนี้', coursesDone: 'หลักสูตรที่จบแล้ว',
+  noPathRules: 'ยังไม่ได้มอบหมายให้ใคร มอบหมายให้ทุกคน หน่วยงาน ตำแหน่ง หรือพนักงานใหม่ได้', pathName: 'ชื่อเส้นทาง', pathNameTh: 'ชื่อเส้นทาง (ไทย)', addCourseToPath: '+ เพิ่มหลักสูตร',
+  showFeatured: 'แสดงด้านบนของศูนย์การเรียนรู้', pathActive: 'ใช้งาน', resName: 'ชื่อ', resNameTh: 'ชื่อ (ไทย)', languageF: 'ภาษา', resFile: 'ไฟล์ (PDF)',
+  resFileHelp: 'ไฟล์ PDF ไม่เกิน 50 MB หรือใส่ลิงก์แทน', resLinkHelp: 'วิดีโอ บันทึกการอบรม หรือหน้าเว็บ ต้องขึ้นต้นด้วย https://', ackSec: 'อ่านและยืนยัน',
+  ackWho: 'ใครต้องยืนยันว่าอ่านแล้ว', ackWhoHelp: 'จะแสดงในรอยืนยันการอ่าน จนกว่าจะเปิดอ่านและกด ฉันอ่านแล้ว', ackDays: 'จำนวนวันที่ต้องยืนยัน',
+  askAgain: 'ขอให้ทุกคนยืนยันใหม่ (สำหรับฉบับใหม่)', resActive: 'ใช้งาน', resNeedOne: 'แนบไฟล์ PDF หรือใส่ลิงก์', notYet: 'ยังไม่ยืนยัน', everyoneRead: 'ทุกคนยืนยันแล้ว',
+  rk_document: 'เอกสาร', rk_video: 'วิดีโอ', rk_recording: 'บันทึกการอบรม', rk_link: 'หน้าเว็บ', lg_en: 'อังกฤษ', lg_th: 'ไทย', lg_both: 'อังกฤษและไทย',
+  as_none: 'ไม่มี อ่านอย่างเดียว', as_everyone: 'ทุกคน', as_unit: 'หน่วยงานและหน่วยงานย่อย', as_position: 'ตำแหน่ง',
   mode: 'รูปแบบ', mode_onsite: 'ในสถานที่', mode_online: 'ออนไลน์', mode_hybrid: 'ในสถานที่และออนไลน์', meetingLink: 'ลิงก์ประชุม', meetingHelp: 'ลิงก์ Teams, Zoom หรือ Meet ต้องขึ้นต้นด้วย https://',
   joinCall: 'เข้าร่วมการประชุม', checkInBtn: 'เช็คอิน', pinHelp: 'พิมพ์รหัส 6 หลักที่แสดงบนหน้าจอของวิทยากร', pinWrong: 'รหัสไม่ถูกต้อง ตรวจดูหน้าจอแล้วลองอีกครั้ง',
   checkedInOk: 'เช็คอินแล้ว', byCode: 'รหัส', orType: 'หรือพิมพ์รหัสนี้ในระบบฝึกอบรม:', pinScreenHelp: 'ผู้ที่ใช้คอมพิวเตอร์ไปที่ ฝึกอบรม > การอบรมของฉัน แล้วกด เช็คอิน รหัสเปลี่ยนทุกนาที',

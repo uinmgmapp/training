@@ -12,8 +12,8 @@ import { tx, type TKey } from './text';
 
 type Course = { id: string; code: string; title: string; title_th: string | null; kind: string; category: string; description: string | null; link: string | null;
   hours: number | null; provider: string | null; pass_mark: number | null; active: boolean; open_n: number; overdue_n: number; done_n: number; rules_n: number;
-  material_path: string | null; self_paced: boolean; quiz_size: number | null; max_attempts: number | null; questions_n: number };
-type Rule = { id: string; course_id: string; scope: 'everyone' | 'unit' | 'position' | 'joiners'; unit_id: string | null; unit_name: string | null; position: string | null;
+  material_path: string | null; self_paced: boolean; quiz_size: number | null; max_attempts: number | null; questions_n: number; featured: boolean };
+type Rule = { id: string; course_id: string | null; path_id: string | null; path_title: string | null; scope: 'everyone' | 'unit' | 'position' | 'joiners'; unit_id: string | null; unit_name: string | null; position: string | null;
   due_days: number; repeat_months: number | null; starts_on: string; active: boolean; note: string | null; assigned_n: number };
 type Asg = { id: string; course_id: string; course_code: string; course_title: string; course_title_th: string | null; course_kind: string; category: string; course_link: string | null;
   hours: number | null; employee_id: string; employee_no: string | null; full_name: string; position: string | null; unit_id: string | null; unit_name: string | null;
@@ -22,7 +22,7 @@ type Asg = { id: string; course_id: string; course_code: string; course_title: s
 type Person = { id: string; employee_no: string | null; full_name: string; position: string | null; unit_id: string | null; unit_name: string | null; supervisor_id: string | null; status: string };
 type Unit = { id: string; code: string; name: string; parent_id: string | null };
 
-const TABS = ['dashboard', 'work', 'mine', 'team', 'courses', 'sessions', 'records', 'licences'] as const;
+const TABS = ['dashboard', 'work', 'mine', 'center', 'team', 'courses', 'sessions', 'records', 'licences'] as const;
 type Tab = typeof TABS[number];
 const KINDS = ['classroom', 'online', 'on_the_job', 'external'];
 const CATS = ['security_awareness', 'safety', 'compliance', 'onboarding', 'skills', 'leadership', 'other'];
@@ -50,12 +50,12 @@ const late = (a: Asg) => a.status === 'assigned' && a.due_on < today();
 const kpi = (v: string | number, l: string, tone = '', go?: () => void) =>
   h(go ? 'button' : 'div', { class: `kpi ${tone}`, onclick: go }, h('div', { class: 'v' }, v), h('div', { class: 'l' }, l));
 const pct = (a: number, b: number) => (b ? Math.round(a / b * 100) + '%' : '—');
-const goTab = (k: Tab) => { tab = k; courseOpen = null; sesOpen = null; learnOpen = null; picked.clear(); history.replaceState(null, '', '#' + k); render(); };
+const goTab = (k: Tab) => { tab = k; courseOpen = null; sesOpen = null; learnOpen = null; pathOpen = null; picked.clear(); history.replaceState(null, '', '#' + k); render(); };
 const statusPill = (a: Asg) => h('span', { class: `pill ${a.status === 'done' ? 'grn' : late(a) ? 'red' : a.status === 'assigned' ? 'amb' : ''}` },
   a.status === 'assigned' ? (late(a) ? tx('overdue') : a.result === 'failed' ? tx('failedRetake') : tx('st_assigned')) : a.status === 'done' ? tx(a.result === 'attended' ? 'res_attended' : 'res_passed') : tx(('st_' + a.status) as TKey));
 const mineOpen = () => asgs.filter((a) => a.employee_id === myId() && a.status === 'assigned');
 const teamLate = () => asgs.filter((a) => a.supervisor_id === myId() && late(a));
-const dueCount = () => mineOpen().filter((a) => a.due_on <= addDays(7)).length + (hasReports() ? teamLate().length : 0) + myLicAlerts().length + toCheck().length + toClose().length;
+const dueCount = () => mineOpen().filter((a) => a.due_on <= addDays(7)).length + (hasReports() ? teamLate().length : 0) + myLicAlerts().length + toCheck().length + toClose().length + myAcksDue().length;
 
 async function rpc<T = unknown>(fn: string, args: Record<string, unknown>): Promise<T> {
   const { data, error } = await sb.rpc(fn, args);
@@ -76,7 +76,7 @@ async function start() {
 }
 
 async function loadAll() {
-  const [c, r, a, p, u, li, st, ss, sp, si, qq] = await Promise.all([
+  const [c, r, a, p, u, li, st, ss, sp, si, qq, rr, pp, ak, vw] = await Promise.all([
     sb.from('trn_courses').select('*').order('code'),
     isTeam() ? sb.from('trn_rules').select('*').order('created_at') : Promise.resolve({ data: [], error: null }),
     sb.from('trn_assignments').select('*').order('due_on').limit(20000),
@@ -88,9 +88,14 @@ async function loadAll() {
     sb.from('trn_session_people').select('*').limit(20000),
     isTeam() ? sb.from('sites').select('id, code, name').order('code') : Promise.resolve({ data: [], error: null }),
     isAdmin() ? sb.from('trn_questions_admin').select('*').limit(5000) : Promise.resolve({ data: [], error: null }),
+    sb.from('trn_resources').select('*').order('title'),
+    sb.from('trn_paths').select('*').order('title'),
+    sb.from('trn_acks').select('resource_id, version, employee_id, acked_at, full_name').limit(50000),
+    sb.from('trn_views').select('kind, item_id, employee_id, first_at, last_at, opens').limit(50000),
   ]);
-  for (const x of [c, r, a, p, u, li, st, ss, sp, si, qq]) if (x.error) throw x.error;
-  courses = c.data as Course[]; rules = r.data as Rule[]; asgs = a.data as Asg[]; people = (p.data as Person[]).filter((x) => x.status === 'active'); units = u.data as Unit[]; lics = li.data as Lic[]; questions = qq.data as Question[]; if (learnOpen) learnOpen = courses.find((x) => x.id === learnOpen!.id) ?? null;
+  for (const x of [c, r, a, p, u, li, st, ss, sp, si, qq, rr, pp, ak, vw]) if (x.error) throw x.error;
+  courses = c.data as Course[]; rules = r.data as Rule[]; asgs = a.data as Asg[]; people = (p.data as Person[]).filter((x) => x.status === 'active'); units = u.data as Unit[]; lics = li.data as Lic[]; questions = qq.data as Question[]; resources = rr.data as Res[]; paths = pp.data as Path[]; acks = ak.data as Ack[]; views = vw.data as View[];
+  if (pathOpen) pathOpen = paths.find((x) => x.id === pathOpen!.id) ?? null; if (learnOpen) learnOpen = courses.find((x) => x.id === learnOpen!.id) ?? null;
   sess = ss.data as Ses[]; sesP = sp.data as SesP[]; sites = si.data as Site[];
   if (sesOpen) sesOpen = sess.find((x) => x.id === sesOpen!.id) ?? null;
   remindDays = Number((st.data as { remind_days?: number } | null)?.remind_days ?? 60);
@@ -108,7 +113,7 @@ function render() {
     tabs: tabs.map((k) => ({ key: k, label: tx(k), onclick: () => goTab(k) })),
   });
   mount(view, learnOpen ? learnView(learnOpen) : sesOpen ? sessionView(sesOpen) : tab === 'sessions' ? sessionsView() : courseOpen ? courseView(courseOpen) : tab === 'dashboard' ? dashboardView() : tab === 'work' ? workView() : tab === 'mine' ? mineView()
-    : tab === 'team' ? teamView() : tab === 'courses' ? coursesView() : tab === 'licences' ? licencesView() : recordsView());
+    : tab === 'team' ? teamView() : tab === 'courses' ? coursesView() : tab === 'licences' ? licencesView() : tab === 'center' ? centerView() : recordsView());
 }
 
 // ---------- dashboard ----------
@@ -163,8 +168,9 @@ function workView() {
   const toRecord = isTeam() ? asgs.filter(late) : [];
   const ml = myLicAlerts(), tl = hasReports() ? teamLicAlerts() : [], tc = toCheck(), cl = toClose();
   const ms = mySes().filter((x) => x.s.status === 'planned' && x.s.ends_at >= nowIso()).map((x) => x.s);
-  if (!mine.length && !team.length && !toRecord.length && !ml.length && !tl.length && !tc.length && !cl.length && !ms.length) return h('div', { class: 'empty' }, tx('allClear'));
+  if (!mine.length && !team.length && !toRecord.length && !ml.length && !tl.length && !tc.length && !cl.length && !ms.length && !myAcksDue().length) return h('div', { class: 'empty' }, tx('allClear'));
   return [
+    myAcksDue().length ? card(`${tx('toConfirm')} (${myAcksDue().length})`, h('ul', { class: 'list' }, myAcksDue().map(resTile)), { flush: true }) : null,
     cl.length ? card(`${tx('sesToClose')} (${cl.length})`, sesList(cl), { flush: true }) : null,
     ms.length ? card(`${tx('mySessions')} (${ms.length})`, sesList(ms), { flush: true }) : null,
     ml.length ? card(`${tx('yourLicences')} (${ml.length})`, licList(ml, false), { flush: true }) : null,
@@ -182,9 +188,11 @@ function mineView() {
   const ms = mySes().sort((a, b) => b.s.starts_at.localeCompare(a.s.starts_at));
   const selfC = courses.filter((c) => c.active && c.self_paced && c.questions_n && !asgs.some((a) => a.course_id === c.id && a.employee_id === myId() && a.status === 'assigned'));
   return [h('div', { class: 'banner info' }, tx('mineHelp')),
+    h('div', { class: 'kpis' }, kpi(`${hoursThisYear(myId())} ${tx('hoursShort')}`, tx('myHours'), 'grn'), kpi(open.length, tx('toDo'), open.some(late) ? 'red' : ''), kpi(myAcksDue().length, tx('toConfirm'), myAcksDue().length ? 'amb' : '', () => goTab('center'))),
+    myAcksDue().length ? card(`${tx('toConfirm')} (${myAcksDue().length})`, h('ul', { class: 'list' }, myAcksDue().map(resTile)), { flush: true }) : null,
     selfC.length ? card(tx('selfCourses'), h('ul', { class: 'list' }, selfC.map((c) => h('li', null, h('div', { class: 'grow' }, h('div', null, cTitle(c)), h('div', { class: 'xs mut' }, [tx(('cat_' + c.category) as TKey), c.hours ? `${c.hours} ${tx('hoursShort')}` : null].filter(Boolean).join(' · '))),
       asgs.some((a) => a.course_id === c.id && a.employee_id === myId() && a.status === 'done') ? h('span', { class: 'pill grn' }, tx('res_passed')) : null,
-      h('button', { class: 'btn sm', onclick: () => { learnOpen = c; render(); } }, tx('startLearning'))))), { flush: true }) : null,
+      h('button', { class: 'btn sm', onclick: () => openCourse(c) }, tx('startLearning'))))), { flush: true }) : null,
     ms.length ? card(tx('mySessions'), h('ul', { class: 'list' }, ms.map(({ p, s: x }) => h('li', null, h('div', { class: 'grow' }, h('div', null, h('b', null, cTitle(x)), ` · ${dt(x.starts_at)}`),
       h('div', { class: 'xs mut' }, [x.place, x.site_name, x.trainer].filter(Boolean).join(' · '))), ...joinBtns(x, p), p.result ? h('span', { class: 'pill' }, tx(('res_' + p.result) as TKey)) : p.checked_in_at ? h('span', { class: 'pill grn' }, tx('inWord')) : sesPill(x)))), { flush: true }) : null,
     card(`${tx('toDo')} (${open.length})`, asgList(open, { who: false }), { flush: true }),
@@ -198,7 +206,7 @@ function teamView() {
     const ls = asgs.filter((a) => a.employee_id === p.id && ['assigned', 'done'].includes(a.status));
     const pl = lics.filter((l) => l.employee_id === p.id);
     return card(`${p.full_name}${p.position ? ' · ' + p.position : ''}`, [asgList(ls, { who: false }), ...(pl.length ? [licList(pl, false)] : [])], { flush: true,
-      acts: [h('span', { class: 'xs mut' }, `${ls.filter((a) => a.status === 'done').length}/${ls.length}${ls.some(late) ? ' · ' + ls.filter(late).length + ' ' + tx('overdueLow') : ''}`)] });
+      acts: [h('span', { class: 'xs mut' }, `${hoursThisYear(p.id)} ${tx('hoursShort')} · ${ls.filter((a) => a.status === 'done').length}/${ls.length}${ls.some(late) ? ' · ' + ls.filter(late).length + ' ' + tx('overdueLow') : ''}`)] });
   });
 }
 
@@ -257,6 +265,7 @@ function editCourse(c?: Course) {
   const desc = h('textarea', { rows: 3 }, c?.description ?? '') as HTMLTextAreaElement;
   const active = h('input', { type: 'checkbox', checked: c ? c.active : true }) as HTMLInputElement;
   const selfP = h('input', { type: 'checkbox', checked: c?.self_paced ?? false }) as HTMLInputElement;
+  const featC = h('input', { type: 'checkbox', checked: c?.featured ?? false }) as HTMLInputElement;
   const qsize = h('input', { type: 'number', min: 1, max: 100, value: c?.quiz_size ?? '', placeholder: tx('quizSizeHint') }) as HTMLInputElement;
   const maxA = h('input', { type: 'number', min: 1, max: 20, value: c?.max_attempts ?? '', placeholder: tx('maxAttemptsHint') }) as HTMLInputElement;
   const mat = h('input', { type: 'file', accept: 'application/pdf' }) as HTMLInputElement;
@@ -270,14 +279,14 @@ function editCourse(c?: Course) {
     h('div', { class: 'fg' }, field(tx('reading'), mat, { help: c?.material_path ? tx('readingReplace') : tx('readingHelp') }),
       c?.material_path ? h('label', { class: 'chk' }, rmMat, ' ', tx('removeReading')) : null,
       field(tx('quizSize'), qsize, { help: tx('quizSizeHelp') }), field(tx('maxAttempts'), maxA),
-      h('label', { class: 'chk' }, selfP, ' ', tx('selfPacedLabel'))),
+      h('label', { class: 'chk' }, selfP, ' ', tx('selfPacedLabel')), h('label', { class: 'chk' }, featC, ' ', tx('showFeatured'))),
   ] as Node[], [h('button', { type: 'submit', class: 'btn p' }, t('save'))], async () => {
     if (!(await ensureMfa(root, render))) return;
     try {
       const f = mat.files?.[0];
       if (f && (f.type !== 'application/pdf' || f.size > 50e6)) { toast(tx('readingBad'), 'err'); return; }
       const p = { id: c?.id ?? '', title: title.value, title_th: titleTh.value, kind: kind.value, category: cat.value, hours: hours.value,
-        provider: provider.value, pass_mark: pass.value, link: link.value, description: desc.value, active: active.checked, self_paced: selfP.checked,
+        provider: provider.value, pass_mark: pass.value, link: link.value, description: desc.value, active: active.checked, self_paced: selfP.checked, featured: featC.checked,
         quiz_size: qsize.value, max_attempts: maxA.value, remove_material: rmMat.checked };
       const r = await rpc<Course>('trn_course_save', { p });
       if (f) {
@@ -291,7 +300,8 @@ function editCourse(c?: Course) {
   });
 }
 
-function editRule(c: Course, r?: Rule) {
+function editRule(c: Course | Path, r?: Rule) {
+  const isPath = 'course_ids' in c;
   const scope = h('select', null, ['everyone', 'unit', 'position', 'joiners'].map((s) => opt(s, tx(('sc_' + s) as TKey), s === (r?.scope ?? 'everyone')))) as HTMLSelectElement;
   const unit = h('select', null, units.map((u) => opt(u.id, `${u.code} · ${u.name}`, u.id === r?.unit_id))) as HTMLSelectElement;
   const positions = [...new Set(people.map((p) => p.position).filter((x): x is string => Boolean(x)))].sort();
@@ -312,13 +322,13 @@ function editRule(c: Course, r?: Rule) {
     preview.textContent = scope.value === 'joiners' ? tx('joinersHelp') : tx('coversN').replace('{n}', String(n));
   };
   [scope, unit, pos].forEach((el) => el.addEventListener('input', sync)); sync();
-  const { close } = sheet(`${r ? t('edit') : tx('addRule')} · ${c.code}`, [posList, h('div', { class: 'mut sm' }, tx('ruleHelp')),
+  const { close } = sheet(`${r ? t('edit') : isPath ? tx('givePath') : tx('addRule')} · ${isPath ? rTitle(c as Path) : (c as Course).code}`, [posList, h('div', { class: 'mut sm' }, tx('ruleHelp')),
     h('div', { class: 'fg' }, field(tx('who'), scope), fUnit, fPos, field(tx('dueDays'), due, { help: tx('dueDaysHelp') }), field(tx('repeatMonths'), repeat, { help: tx('repeatHelp') }),
       field(tx('startsOn'), starts), field(tx('note'), note), r ? h('label', { class: 'chk' }, active, ' ', tx('ruleActive')) : null), preview] as Node[],
   [h('button', { type: 'submit', class: 'btn p' }, t('save'))], async () => {
     if (!(await ensureMfa(root, render))) return;
     try {
-      const x = await rpc<{ made: number }>('trn_rule_save', { p: { id: r?.id ?? '', course_id: c.id, scope: scope.value, unit_id: unit.value, position: pos.value, due_days: due.value,
+      const x = await rpc<{ made: number }>('trn_rule_save', { p: { id: r?.id ?? '', course_id: isPath ? '' : c.id, path_id: isPath ? c.id : '', scope: scope.value, unit_id: unit.value, position: pos.value, due_days: due.value,
         repeat_months: repeat.value, starts_on: starts.value, note: note.value, active: active.checked } });
       close(); toast(tx('ruleSaved').replace('{n}', String(x.made))); await refresh();
     } catch { /* shown */ }
@@ -737,7 +747,7 @@ const hasLearning = (c: Course | undefined) => Boolean(c && (c.questions_n || c.
 
 function learnBtn(a: Asg) {
   const c = courses.find((x) => x.id === a.course_id);
-  if (a.status === 'assigned' && hasLearning(c)) return h('button', { class: 'btn sm p', onclick: () => { learnOpen = c!; render(); } }, c!.questions_n ? tx('startLearning') : tx('openCourse'));
+  if (a.status === 'assigned' && hasLearning(c)) return h('button', { class: 'btn sm p', onclick: () => openCourse(c!) }, c!.questions_n ? tx('startLearning') : tx('openCourse'));
   if (a.status === 'done' && a.result !== 'failed') return h('button', { class: 'btn sm', onclick: () => printCert(a) }, tx('certificate'));
   return null;
 }
@@ -854,6 +864,221 @@ function editQuestion(c: Course, q?: Question) {
       close(); toast(tx('saved')); await refresh();
     } catch { /* shown */ }
   });
+}
+
+// ---------- Self-learning Center ----------
+type Res = { id: string; title: string; title_th: string | null; kind: 'document' | 'video' | 'recording' | 'link'; category: string; language: 'en' | 'th' | 'both';
+  description: string | null; file_path: string | null; link: string | null; featured: boolean; active: boolean; ack_scope: 'none' | 'everyone' | 'unit' | 'position';
+  ack_unit_id: string | null; ack_unit_name: string | null; ack_position: string | null; ack_days: number; version: number; version_at: string; needs_my_ack: boolean; ack_due_on: string;
+  counts: { covered: number; acked: number; opened: number } | null };
+type Path = { id: string; title: string; title_th: string | null; description: string | null; featured: boolean; active: boolean; course_ids: string[] };
+type Ack = { resource_id: string; version: number; employee_id: string; acked_at: string; full_name: string };
+type View = { kind: string; item_id: string; employee_id: string; first_at: string; last_at: string; opens: number };
+let resources: Res[] = [], paths: Path[] = [], acks: Ack[] = [], views: View[] = [];
+let cTab: 'courses' | 'paths' | 'resources' = 'courses', cq = '', cCat = '';
+let pathOpen: Path | null = null;
+const rTitle = (x: { title: string; title_th: string | null }) => (lang === 'th' && x.title_th ? x.title_th : x.title);
+const myAcksDue = () => resources.filter((r) => r.needs_my_ack);
+const hoursThisYear = (emp: string) => asgs.filter((a) => a.employee_id === emp && a.status === 'done' && a.completed_on?.slice(0, 4) === today().slice(0, 4))
+  .reduce((s, a) => s + Number(a.hours ?? 0), 0);
+/** Where I stand on a course: to do, passed, started (opened), or not started. */
+function myCourseState(c: Course) {
+  const mine = asgs.filter((a) => a.course_id === c.id && a.employee_id === myId());
+  const open = mine.find((a) => a.status === 'assigned');
+  const done = mine.filter((a) => a.status === 'done').sort((a, b) => (b.completed_on ?? '').localeCompare(a.completed_on ?? ''))[0];
+  if (open) return { key: 'todo', label: `${tx('st_assigned')} · ${tx('due')} ${d(open.due_on)}`, tone: open.due_on < today() ? 'red' : 'amb' };
+  if (done) return { key: 'done', label: `${tx('res_passed')} · ${d(done.completed_on)}`, tone: 'grn' };
+  if (views.some((v) => v.kind === 'course' && v.item_id === c.id && v.employee_id === myId())) return { key: 'started', label: tx('started'), tone: 'amb' };
+  return { key: 'new', label: tx('notStarted'), tone: '' };
+}
+const libCourses = () => courses.filter((c) => c.active && (c.self_paced || asgs.some((a) => a.course_id === c.id && a.employee_id === myId() && a.status === 'assigned')) && hasLearning(c));
+const matches = (txt: string, cat: string) => (!cq || txt.toLowerCase().includes(cq.toLowerCase())) && (!cCat || cat === cCat);
+
+function openCourse(c: Course) { void sb.rpc('trn_touch', { p_kind: 'course', p_id: c.id }); learnOpen = c; render(); }
+async function openRes(r: Res) {
+  void sb.rpc('trn_touch', { p_kind: 'resource', p_id: r.id }).then(() => { if (!views.some((v) => v.item_id === r.id && v.employee_id === myId())) views.push({ kind: 'resource', item_id: r.id, employee_id: myId(), first_at: nowIso(), last_at: nowIso(), opens: 1 }); });
+  if (r.file_path) await openMaterial(r.file_path);
+  else if (r.link && /^https:\/\//i.test(r.link)) window.open(r.link, '_blank', 'noopener,noreferrer');
+}
+async function ackRes(r: Res) {
+  if (!views.some((v) => v.kind === 'resource' && v.item_id === r.id && v.employee_id === myId())) { toast(tx('openFirst'), 'err'); return; }
+  if (!confirm(tx('ackConfirm').replace('{t}', rTitle(r)))) return;
+  try { await rpc('trn_ack', { p_res: r.id }); toast(tx('ackDone')); await refresh(); } catch { /* shown */ }
+}
+
+function courseTile(c: Course) {
+  const st = myCourseState(c);
+  return h('li', { class: 'r', onclick: () => openCourse(c) },
+    h('div', { class: 'grow' }, h('div', null, h('b', null, cTitle(c)), c.featured ? [' ', h('span', { class: 'pill' }, tx('featured'))] : null),
+      h('div', { class: 'xs mut' }, [tx(('cat_' + c.category) as TKey), tx(('k_' + c.kind) as TKey), c.hours ? `${c.hours} ${tx('hoursShort')}` : null, c.questions_n ? tx('hasQuiz') : null].filter(Boolean).join(' · '))),
+    h('span', { class: `pill ${st.tone}` }, st.label));
+}
+function pathProgress(p: Path) {
+  const done = p.course_ids.filter((id) => asgs.some((a) => a.course_id === id && a.employee_id === myId() && a.status === 'done')).length;
+  return { done, total: p.course_ids.length };
+}
+function pathTile(p: Path) {
+  const pr = pathProgress(p);
+  return h('li', { class: 'r', onclick: () => { pathOpen = p; render(); } },
+    h('div', { class: 'grow' }, h('div', null, h('b', null, rTitle(p)), !p.active ? [' ', h('span', { class: 'pill' }, tx('inactive'))] : null),
+      h('div', { class: 'xs mut' }, `${p.course_ids.length} ${tx('coursesWord')}`), h('div', { class: 'bar' }, h('i', { 'data-w': String(pr.total ? Math.round(pr.done / pr.total * 100) : 0) }))),
+    h('span', { class: `pill ${pr.done === pr.total ? 'grn' : pr.done ? 'amb' : ''}` }, `${pr.done}/${pr.total}`));
+}
+function resTile(r: Res) {
+  const seen = views.some((v) => v.kind === 'resource' && v.item_id === r.id && v.employee_id === myId());
+  return h('li', null,
+    h('div', { class: 'grow' }, h('div', null, h('b', null, rTitle(r)), r.featured ? [' ', h('span', { class: 'pill' }, tx('featured'))] : null, !r.active ? [' ', h('span', { class: 'pill' }, tx('inactive'))] : null),
+      h('div', { class: 'xs mut' }, [tx(('rk_' + r.kind) as TKey), tx(('cat_' + r.category) as TKey), tx(('lg_' + r.language) as TKey),
+        r.needs_my_ack ? `${tx('confirmBy')} ${d(r.ack_due_on)}` : null,
+        isTeam() && r.counts && r.ack_scope !== 'none' ? `${r.counts.acked}/${r.counts.covered} ${tx('confirmedWord')}` : null, isTeam() && r.counts ? `${r.counts.opened} ${tx('openedWord')}` : null].filter(Boolean).join(' · ')),
+      r.description ? h('div', { class: 'sm' }, r.description) : null),
+    h('button', { class: 'btn sm', onclick: () => openRes(r) }, tx('openRes')),
+    r.needs_my_ack ? h('button', { class: seen ? 'btn sm p' : 'btn sm', onclick: () => ackRes(r) }, tx('iHaveRead')) : null,
+    isTeam() && r.ack_scope !== 'none' ? h('button', { class: 'btn sm ghost', onclick: () => whoRead(r) }, tx('whoRead')) : null,
+    isAdmin() ? h('button', { class: 'btn sm ghost', onclick: () => editResource(r) }, t('edit')) : null);
+}
+
+function centerView() {
+  if (pathOpen) return pathView(pathOpen);
+  const search = h('input', { type: 'search', placeholder: tx('searchCenter'), value: cq }) as HTMLInputElement;
+  search.addEventListener('change', () => { cq = search.value; render(); });
+  const lc = libCourses().filter((c) => matches(`${c.title} ${c.title_th ?? ''} ${c.description ?? ''}`, c.category));
+  const lp = paths.filter((p) => (p.active || isAdmin()) && matches(`${p.title} ${p.title_th ?? ''}`, ''));
+  const lr = resources.filter((r) => matches(`${r.title} ${r.title_th ?? ''} ${r.description ?? ''}`, r.category));
+  const feat = [...courses.filter((c) => c.featured && c.active && hasLearning(c)).map(courseTile), ...paths.filter((p) => p.featured && p.active).map(pathTile), ...resources.filter((r) => r.featured && r.active).map(resTile)];
+  const due = myAcksDue();
+  const out = [
+    h('div', { class: 'ptabs' }, ([['courses', tx('cCourses'), lc.length], ['paths', tx('cPaths'), lp.length], ['resources', tx('cResources'), lr.length]] as const).map(([k, l, n]) =>
+      h('button', { class: cTab === k ? 'on' : '', onclick: () => { cTab = k; render(); } }, l, h('span', { class: 'n' }, String(n))))),
+    h('div', { class: 'kpis' }, kpi(`${hoursThisYear(myId())} ${tx('hoursShort')}`, tx('myHours'), 'grn'),
+      kpi(asgs.filter((a) => a.employee_id === myId() && a.status === 'done' && a.completed_on?.slice(0, 4) === today().slice(0, 4)).length, tx('coursesDoneYear')),
+      kpi(due.length, tx('toConfirm'), due.length ? 'amb' : '', due.length ? () => { cTab = 'resources'; render(); } : undefined)),
+    due.length ? card(`${tx('toConfirm')} (${due.length})`, h('ul', { class: 'list' }, due.map(resTile)), { flush: true }) : null,
+    feat.length && !cq && !cCat ? card(tx('featured'), h('ul', { class: 'list' }, feat), { flush: true }) : null,
+    h('div', { class: 'filters' }, search, cTab !== 'paths' ? h('select', { onchange: (e: Event) => { cCat = (e.target as HTMLSelectElement).value; render(); } },
+      opt('', tx('allCats'), !cCat), CATS.map((k) => opt(k, tx(('cat_' + k) as TKey), k === cCat))) : null),
+    cTab === 'courses' ? card(null, lc.length ? h('ul', { class: 'list' }, lc.map(courseTile)) : h('div', { class: 'empty' }, tx('noLibCourses')), { flush: true,
+      acts: isAdmin() ? [h('span', { class: 'xs mut' }, tx('libHelpAdmin'))] : [] })
+      : cTab === 'paths' ? card(null, lp.length ? h('ul', { class: 'list' }, lp.map(pathTile)) : h('div', { class: 'empty' }, tx('noPaths')), { flush: true,
+        acts: isAdmin() ? [h('button', { class: 'btn sm p', onclick: () => editPath() }, '+ ' + tx('newPath'))] : [] })
+      : card(null, lr.length ? h('ul', { class: 'list' }, lr.map(resTile)) : h('div', { class: 'empty' }, tx('noResources')), { flush: true,
+        acts: isAdmin() ? [h('button', { class: 'btn sm p', onclick: () => editResource() }, '+ ' + tx('newResource'))] : [] }),
+  ];
+  requestAnimationFrame(() => document.querySelectorAll<HTMLElement>('.bar i').forEach((i) => { i.style.width = (i.dataset.w ?? '0') + '%'; }));
+  return out;
+}
+
+function pathView(p: Path) {
+  const cs = p.course_ids.map((id) => courses.find((c) => c.id === id)).filter((c): c is Course => Boolean(c));
+  const pr = pathProgress(p);
+  const prs = rules.filter((r) => (r as Rule & { path_id?: string | null }).path_id === p.id);
+  return [
+    h('div', { class: 'filters' }, h('button', { class: 'btn', onclick: () => { pathOpen = null; render(); } }, '← ' + tx('center')),
+      isAdmin() ? h('button', { class: 'btn', onclick: () => editPath(p) }, t('edit')) : null,
+      isAdmin() && p.active ? h('button', { class: 'btn', onclick: () => editRule(p) }, '+ ' + tx('givePath')) : null),
+    card(rTitle(p), [p.description ? h('p', { class: 'pre' }, p.description) : null, h('div', { class: 'sm' }, `${pr.done}/${pr.total} ${tx('coursesDone')}`)] as Node[]),
+    card(tx('cCourses'), h('ol', { class: 'list' }, cs.map((c, i) => { const st = myCourseState(c); return h('li', { class: 'r', onclick: () => openCourse(c) },
+      h('div', { class: 'grow' }, h('div', null, `${i + 1}. `, h('b', null, cTitle(c))), h('div', { class: 'xs mut' }, [c.hours ? `${c.hours} ${tx('hoursShort')}` : null, c.questions_n ? tx('hasQuiz') : null].filter(Boolean).join(' · '))),
+      h('span', { class: `pill ${st.tone}` }, st.label)); })), { flush: true }),
+    isTeam() ? card(`${tx('rules')} (${prs.length})`, prs.length ? h('ul', { class: 'list' }, prs.map((r) => h('li', { class: isAdmin() ? 'r' : '', onclick: isAdmin() ? () => editRule(p, r) : undefined },
+      h('div', { class: 'grow' }, h('div', null, scopeText(r)), h('div', { class: 'xs mut' }, `${tx('dueWithin')} ${r.due_days} ${tx('daysWord')} · ${r.assigned_n} ${tx('assignedN')}`))))) : h('div', { class: 'empty' }, tx('noPathRules')), { flush: true }) : null,
+  ];
+}
+
+function editPath(p?: Path) {
+  const title = h('input', { required: true, value: p?.title ?? '' }) as HTMLInputElement;
+  const titleTh = h('input', { value: p?.title_th ?? '' }) as HTMLInputElement;
+  const desc = h('textarea', { rows: 2 }, p?.description ?? '') as HTMLTextAreaElement;
+  const feat = h('input', { type: 'checkbox', checked: p?.featured ?? false }) as HTMLInputElement;
+  const active = h('input', { type: 'checkbox', checked: p ? p.active : true }) as HTMLInputElement;
+  const chosen: string[] = [...(p?.course_ids ?? [])];
+  const list = h('ol', { class: 'list' });
+  const add = h('select', null) as HTMLSelectElement;
+  const draw = () => {
+    list.replaceChildren(...chosen.map((id, i) => { const c = courses.find((x) => x.id === id);
+      return h('li', null, h('div', { class: 'grow' }, `${i + 1}. ${c ? `${c.code} · ${cTitle(c)}` : '?'}`),
+        h('button', { type: 'button', class: 'btn sm ghost', disabled: i === 0 || undefined, onclick: () => { [chosen[i - 1], chosen[i]] = [chosen[i], chosen[i - 1]]; draw(); } }, '↑'),
+        h('button', { type: 'button', class: 'btn sm ghost', onclick: () => { chosen.splice(i, 1); draw(); } }, '×')); }));
+    add.replaceChildren(opt('', tx('addCourseToPath'), true), ...courses.filter((c) => c.active && !chosen.includes(c.id)).map((c) => opt(c.id, `${c.code} · ${cTitle(c)}`)));
+  };
+  add.addEventListener('change', () => { if (add.value) { chosen.push(add.value); draw(); } });
+  draw();
+  const { close } = sheet(p ? `${t('edit')} · ${rTitle(p)}` : tx('newPath'), [h('div', { class: 'fg' }, field(tx('pathName'), title), field(tx('pathNameTh'), titleTh)),
+    field(tx('description'), desc, { full: true }), h('div', { class: 'dsec' }, tx('cCourses')), list, add,
+    h('label', { class: 'chk' }, feat, ' ', tx('showFeatured')), p ? h('label', { class: 'chk' }, active, ' ', tx('pathActive')) : null] as Node[],
+  [h('button', { type: 'submit', class: 'btn p' }, t('save'))], async () => {
+    if (!(await ensureMfa(root, render))) return;
+    try { const r = await rpc<Path>('trn_path_save', { p: { id: p?.id ?? '', title: title.value, title_th: titleTh.value, description: desc.value, featured: feat.checked, active: active.checked, course_ids: chosen } });
+      close(); toast(tx('saved')); await loadAll(); pathOpen = paths.find((x) => x.id === r.id) ?? null; cTab = 'paths'; render(); } catch { /* shown */ }
+  });
+}
+
+function editResource(r?: Res) {
+  const title = h('input', { required: true, value: r?.title ?? '' }) as HTMLInputElement;
+  const titleTh = h('input', { value: r?.title_th ?? '' }) as HTMLInputElement;
+  const kind = h('select', null, ['document', 'video', 'recording', 'link'].map((k) => opt(k, tx(('rk_' + k) as TKey), k === (r?.kind ?? 'document')))) as HTMLSelectElement;
+  const cat = h('select', null, CATS.map((k) => opt(k, tx(('cat_' + k) as TKey), k === (r?.category ?? 'other')))) as HTMLSelectElement;
+  const lg = h('select', null, ['both', 'en', 'th'].map((k) => opt(k, tx(('lg_' + k) as TKey), k === (r?.language ?? 'both')))) as HTMLSelectElement;
+  const desc = h('textarea', { rows: 2 }, r?.description ?? '') as HTMLTextAreaElement;
+  const link = h('input', { type: 'url', value: r?.link ?? '', placeholder: 'https://' }) as HTMLInputElement;
+  const file = h('input', { type: 'file', accept: 'application/pdf' }) as HTMLInputElement;
+  const feat = h('input', { type: 'checkbox', checked: r?.featured ?? false }) as HTMLInputElement;
+  const active = h('input', { type: 'checkbox', checked: r ? r.active : true }) as HTMLInputElement;
+  const scope = h('select', null, ['none', 'everyone', 'unit', 'position'].map((k) => opt(k, tx(('as_' + k) as TKey), k === (r?.ack_scope ?? 'none')))) as HTMLSelectElement;
+  const unit = h('select', null, units.map((u) => opt(u.id, `${u.code} · ${u.name}`, u.id === r?.ack_unit_id))) as HTMLSelectElement;
+  const pos = h('input', { list: 'trn-positions2', value: r?.ack_position ?? '' }) as HTMLInputElement;
+  const posList = h('datalist', { id: 'trn-positions2' }, [...new Set(people.map((p) => p.position).filter((x): x is string => Boolean(x)))].map((p) => h('option', { value: p })));
+  const days = h('input', { type: 'number', min: 1, max: 365, value: r?.ack_days ?? 14 }) as HTMLInputElement;
+  const again = h('input', { type: 'checkbox' }) as HTMLInputElement;
+  const fUnit = field(tx('unit'), unit), fPos = field(tx('position'), pos), fDays = field(tx('ackDays'), days);
+  const sync = () => { fUnit.hidden = scope.value !== 'unit'; fPos.hidden = scope.value !== 'position'; fDays.hidden = scope.value === 'none'; };
+  scope.addEventListener('change', sync); sync();
+  const { close } = sheet(r ? `${t('edit')} · ${rTitle(r)}` : tx('newResource'), [posList,
+    h('div', { class: 'fg' }, field(tx('resName'), title), field(tx('resNameTh'), titleTh), field(tx('kind'), kind), field(tx('category'), cat), field(tx('languageF'), lg),
+      field(tx('resFile'), file, { help: r?.file_path ? tx('readingReplace') : tx('resFileHelp') }), field(tx('link'), link, { help: tx('resLinkHelp') })),
+    field(tx('description'), desc, { full: true }),
+    h('div', { class: 'dsec' }, tx('ackSec')),
+    h('div', { class: 'fg' }, field(tx('ackWho'), scope, { help: tx('ackWhoHelp') }), fUnit, fPos, fDays),
+    r && r.ack_scope !== 'none' ? h('label', { class: 'chk' }, again, ' ', tx('askAgain')) : null,
+    h('label', { class: 'chk' }, feat, ' ', tx('showFeatured')), r ? h('label', { class: 'chk' }, active, ' ', tx('resActive')) : null] as Node[],
+  [h('button', { type: 'submit', class: 'btn p' }, t('save'))], async () => {
+    const f = file.files?.[0];
+    if (f && (f.type !== 'application/pdf' || f.size > 50e6)) { toast(tx('readingBad'), 'err'); return; }
+    if (!f && !link.value.trim() && !r?.file_path) { toast(tx('resNeedOne'), 'err'); return; }
+    if (!(await ensureMfa(root, render))) return;
+    const p = { id: r?.id ?? '', title: title.value, title_th: titleTh.value, kind: kind.value, category: cat.value, language: lg.value, description: desc.value, link: link.value,
+      featured: feat.checked, active: active.checked, ack_scope: scope.value, ack_unit_id: unit.value, ack_position: pos.value, ack_days: days.value, ask_again: again.checked };
+    try {
+      const x = await rpc<Res>('trn_resource_save', { p });
+      if (f) {
+        const path = `${x.id}/${crypto.randomUUID()}.pdf`;
+        const up = await sb.storage.from('trn-materials').upload(path, f, { contentType: 'application/pdf', upsert: false });
+        if (up.error) { toast(errText(up.error), 'err'); return; }
+        await rpc('trn_resource_save', { p: { ...p, id: x.id, file_path: path, ask_again: false } });
+      }
+      close(); toast(tx('saved')); cTab = 'resources'; await refresh();
+    } catch { /* shown */ }
+  });
+}
+
+/** Who has confirmed the current version of a resource, and who still needs to. */
+function whoRead(r: Res) {
+  const tree = (id: string): string[] => [id, ...units.filter((u) => u.parent_id === id).flatMap((u) => tree(u.id))];
+  const set = r.ack_scope === 'unit' && r.ack_unit_id ? new Set(tree(r.ack_unit_id)) : null;
+  const covered = people.filter((p) => r.ack_scope === 'everyone' || (set && p.unit_id && set.has(p.unit_id)) || (r.ack_scope === 'position' && (p.position ?? '').trim().toLowerCase() === (r.ack_position ?? '').trim().toLowerCase()));
+  const done = new Map(acks.filter((a) => a.resource_id === r.id && a.version === r.version).map((a) => [a.employee_id, a]));
+  const waiting = covered.filter((p) => !done.has(p.id)), yes = covered.filter((p) => done.has(p.id));
+  const csv = () => {
+    const esc = (v: unknown) => { const s = v == null ? '' : String(v); return /[",\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s; };
+    const rows = covered.map((p) => [p.employee_no, p.full_name, p.unit_name, done.get(p.id)?.acked_at ?? ''].map(esc).join(','));
+    const a = h('a', { href: URL.createObjectURL(new Blob(['\ufeff' + ['employee_no,name,unit,confirmed_at', ...rows].join('\n')], { type: 'text/csv' })), download: `read-confirmations-v${r.version}-${today()}.csv` });
+    document.body.append(a); a.click(); a.remove();
+  };
+  sheet(`${rTitle(r)} · v${r.version}`, [h('div', { class: 'kpis' }, kpi(`${yes.length}/${covered.length}`, tx('confirmedWord'), yes.length === covered.length ? 'grn' : 'amb'), kpi(waiting.length, tx('notYet'), waiting.length ? 'red' : ''),
+      kpi(d(r.ack_due_on), tx('confirmBy'))),
+    card(`${tx('notYet')} (${waiting.length})`, waiting.length ? h('ul', { class: 'list' }, waiting.map((p) => h('li', null, h('div', { class: 'grow' }, p.full_name, h('span', { class: 'xs mut' }, ` · ${p.unit_name ?? ''}`))))) : h('div', { class: 'empty' }, tx('everyoneRead')), { flush: true }),
+    card(`${tx('confirmedWord')} (${yes.length})`, yes.length ? h('ul', { class: 'list' }, yes.map((p) => h('li', null, h('div', { class: 'grow' }, p.full_name, h('span', { class: 'xs mut' }, ` · ${fmtDateTime(done.get(p.id)!.acked_at, lang)}`))))) : h('div', { class: 'empty' }, tx('nothing')), { flush: true })] as Node[],
+  [h('button', { type: 'button', class: 'btn', onclick: csv }, tx('downloadCsv'))]);
 }
 
 start().catch((e) => mount(root, h('div', { class: 'auth' }, h('div', { class: 'box' }, errText(e), h('button', { class: 'go', onclick: () => location.reload() }, t('retry'))))));
