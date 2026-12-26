@@ -30,7 +30,9 @@ const CATS = ['security_awareness', 'safety', 'compliance', 'onboarding', 'skill
 
 const root = document.getElementById('app')!;
 let me: Whoami;
-let tab: Tab = (TABS as readonly string[]).includes(location.hash.slice(1)) ? location.hash.slice(1) as Tab : 'dashboard';
+/** The page in the address: Self/Team in the menu opens the overview, shown as #team (old #dashboard links still work). */
+const hashKey = () => { const k = location.hash.slice(1); return k === 'team' ? 'dashboard' : k; };
+let tab: Tab = (TABS as readonly string[]).includes(hashKey()) ? hashKey() as Tab : 'dashboard';
 let courses: Course[] = [], rules: Rule[] = [], asgs: Asg[] = [], people: Person[] = [], units: Unit[] = [];
 let courseOpen: Course | null = null;
 let lessonEdit: Course | null = null;
@@ -55,7 +57,7 @@ const late = (a: Asg) => a.status === 'assigned' && a.due_on < today();
 const kpi = (v: string | number, l: string, tone = '', go?: () => void) =>
   h(go ? 'button' : 'div', { class: `kpi ${tone}`, onclick: go }, h('div', { class: 'v' }, v), h('div', { class: 'l' }, l));
 const pct = (a: number, b: number) => (b ? Math.round(a / b * 100) + '%' : '—');
-const goTab = (k: Tab) => { tab = k; courseOpen = null; lessonEdit = null; closeEditor(); stopPlayers(); sesOpen = null; learnOpen = null; pathOpen = null; picked.clear(); history.replaceState(null, '', '#' + k); render(); };
+const goTab = (k: Tab) => { tab = k; courseOpen = null; lessonEdit = null; closeEditor(); stopPlayers(); sesOpen = null; learnOpen = null; pathOpen = null; picked.clear(); history.replaceState(null, '', '#' + (k === 'dashboard' ? 'team' : k)); render(); };
 const statusPill = (a: Asg) => h('span', { class: `pill ${a.status === 'done' ? 'grn' : late(a) ? 'red' : a.status === 'assigned' ? 'amb' : ''}` },
   a.status === 'assigned' ? (late(a) ? tx('overdue') : a.result === 'failed' ? tx('failedRetake') : tx('st_assigned')) : a.status === 'done' ? tx(a.result === 'attended' ? 'res_attended' : 'res_passed') : tx(('st_' + a.status) as TKey));
 const mineOpen = () => asgs.filter((a) => a.employee_id === myId() && a.status === 'assigned');
