@@ -778,7 +778,7 @@ function lessonBlock(c: Course) {
   if (!lessonOf(c.id)) return null;
   if (!lessonData.has(c.id)) {
     void loadLesson(c.id).then((ls) => { lessonData.set(c.id, ls); if (learnOpen?.id === c.id) render(); }).catch(() => lessonData.set(c.id, null));
-    return card(null, h('div', { class: 'empty' }, '…'));
+    return card(null, h('div', { class: 'empty' }, h('span', { class: 'spin sm', role: 'status', 'aria-label': '…' })));
   }
   const ls = lessonData.get(c.id);
   return ls ? card(null, lessonPlayer(ls, { title: cTitle(c), onFinal: () => void takeQuiz(c) }), { flush: true }) : null;
@@ -790,7 +790,7 @@ function openEditor(c: Course) {
 }
 
 function editorView(c: Course) {
-  if (lessonOf(c.id) && !lessonData.has(c.id)) return [h('div', { class: 'empty' }, '…')];
+  if (lessonOf(c.id) && !lessonData.has(c.id)) return [h('div', { class: 'empty' }, h('span', { class: 'spin sm', role: 'status', 'aria-label': '…' }))];
   return lessonEditor(c.id, lessonData.get(c.id) ?? null, {
     ensureMfa: () => ensureMfa(root, render),
     questions: () => questions.filter((q) => q.course_id === c.id),
