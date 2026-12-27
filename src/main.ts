@@ -1,7 +1,7 @@
 import './shared/fonts';
 import './shared/styles.css';
 import './app.css';
-import { sb, whoami, errText, type Whoami } from './shared/supabase';
+import { sb, whoami, errText, type Whoami, can } from './shared/supabase';
 import { requireSession, signOut, notice, ensureMfa } from './shared/auth';
 import { h, mount, toast, fmtDate, fmtDateTime } from './shared/ui';
 import QRCode from 'qrcode';
@@ -43,8 +43,9 @@ let rStatus: 'open' | 'overdue' | 'done' | 'all' = 'open', rCourse = '', rUnit =
 const picked = new Set<string>();
 
 const role = () => (me.access.admin ? 'admin' : me.access.training ?? '');
-const isTeam = () => ['admin', 'trainer'].includes(role());
-const isAdmin = () => role() === 'admin';
+// what the person may do here (Admin > Users Management > Roles & rights)
+const may = (r: string) => can(me, 'training', r);
+const isTeam = () => Boolean(role());
 const myId = () => me.employee!.id;
 const hasReports = () => people.some((p) => p.supervisor_id === myId());
 const opt = (v: string, label: string, sel = false) => h('option', { value: v, selected: sel || undefined }, label);
@@ -94,7 +95,7 @@ async function loadAll() {
     sb.from('trn_sessions').select('*').order('starts_at', { ascending: false }).limit(1000),
     sb.from('trn_session_people').select('*').limit(20000),
     isTeam() ? sb.from('sites').select('id, code, name').order('code') : Promise.resolve({ data: [], error: null }),
-    isAdmin() ? sb.from('trn_questions_admin').select('*').limit(5000) : Promise.resolve({ data: [], error: null }),
+    may('lesson.edit') ? sb.from('trn_questions_admin').select('*').limit(5000) : Promise.resolve({ data: [], error: null }),
     sb.from('trn_resources').select('*').order('title'),
     sb.from('trn_paths').select('*').order('title'),
     sb.from('trn_acks').select('resource_id, version, employee_id, acked_at, full_name').limit(50000),
@@ -120,7 +121,7 @@ function render() {
     root, active: tab === 'dashboard' ? 'dash' : tab === 'work' ? 'work' : 'trn', brand: tx('title'),
     groups: navGroups(me, '../', { dash: { href: undefined, onclick: () => goTab('dashboard') }, work: { href: undefined, onclick: () => goTab('work'), count: dueCount() || undefined } }),
     title: lessonEdit ? `${lessonEdit.code} · ${lx('edLesson')}` : learnOpen ? cTitle(learnOpen) : sesOpen ? `${sesOpen.ref} · ${cTitle(sesOpen)}` : courseOpen ? `${courseOpen.code} · ${cTitle(courseOpen)}` : tx(tab), crumb: tx('title'), user: me.employee?.email ?? '', onLang: render, tab,
-    acts: tab === 'courses' && !courseOpen && isAdmin() ? [h('button', { class: 'btn p', onclick: () => editCourse() }, '+ ' + tx('newCourse'))] : [],
+    acts: tab === 'courses' && !courseOpen && may('course.edit') ? [h('button', { class: 'btn p', onclick: () => editCourse() }, '+ ' + tx('newCourse'))] : [],
     tabs: tabs.map((k) => ({ key: k, label: tx(k), onclick: () => goTab(k) })),
   });
   if (!learnOpen) stopPlayers();
@@ -246,20 +247,20 @@ function courseView(c: Course) {
   const sel = open.filter((a) => picked.has(a.id));
   return [
     h('div', { class: 'filters' }, h('button', { class: 'btn', onclick: () => { courseOpen = null; picked.clear(); render(); } }, '← ' + tx('courses')),
-      isAdmin() ? h('button', { class: 'btn', onclick: () => editCourse(c) }, t('edit')) : null,
-      isAdmin() ? h('button', { class: 'btn d', onclick: () => delCourse(c) }, tx('delete')) : null,
-      isAdmin() && c.active ? h('button', { class: 'btn', onclick: () => editRule(c) }, '+ ' + tx('addRule')) : null,
+      may('course.edit') ? h('button', { class: 'btn', onclick: () => editCourse(c) }, t('edit')) : null,
+      may('course.edit') ? h('button', { class: 'btn d', onclick: () => delCourse(c) }, tx('delete')) : null,
+      may('rule.edit') && c.active ? h('button', { class: 'btn', onclick: () => editRule(c) }, '+ ' + tx('addRule')) : null,
       c.active ? h('button', { class: 'btn', onclick: () => assignPeople(c) }, '+ ' + tx('assignPeople')) : null,
       c.active ? h('button', { class: 'btn', onclick: () => editSession(undefined, c.id) }, '+ ' + tx('newSession')) : null),
     c.category === 'security_awareness' ? h('div', { class: 'banner info' }, tx('awarenessNote')) : null,
     h('div', { class: 'grid2' },
       card(tx('details'), h('dl', { class: 'dl' }, rowsC.filter(([, v]) => v).flatMap(([a, b]) => [h('dt', null, a), h('dd', null, b as string)]))),
-      card(`${tx('rules')} (${rs.length})`, rs.length ? h('ul', { class: 'list' }, rs.map((r) => h('li', { class: isAdmin() ? 'r' : '', onclick: isAdmin() ? () => editRule(c, r) : undefined },
+      card(`${tx('rules')} (${rs.length})`, rs.length ? h('ul', { class: 'list' }, rs.map((r) => h('li', { class: may('rule.edit') ? 'r' : '', onclick: may('rule.edit') ? () => editRule(c, r) : undefined },
         h('div', { class: 'grow' }, h('div', null, scopeText(r), !r.active ? [' ', h('span', { class: 'pill' }, tx('stopped'))] : null),
           h('div', { class: 'xs mut' }, [`${tx('dueWithin')} ${r.due_days} ${tx('daysWord')}`, r.repeat_months ? `${tx('repeatEvery')} ${r.repeat_months} ${tx('monthsWord')}` : tx('once'),
             `${r.assigned_n} ${tx('assignedN')}`, r.note].filter(Boolean).join(' · ')))))) : h('div', { class: 'empty' }, tx('noRules')), { flush: true })),
-    isAdmin() ? lessonCard(lessonOf(c.id), () => openEditor(c), () => { openCourse(c); }) : null,
-    isAdmin() ? questionsCard(c) : null,
+    may('lesson.edit') ? lessonCard(lessonOf(c.id), () => openEditor(c), () => { openCourse(c); }) : null,
+    may('lesson.edit') ? questionsCard(c) : null,
     card(`${tx('stillToDo')} (${open.length})`, asgList(open, { course: false, pick: true }), { flush: true,
       acts: open.length ? [h('button', { class: 'btn sm', onclick: () => { if (sel.length === open.length) picked.clear(); else open.forEach((a) => picked.add(a.id)); render(); } }, sel.length === open.length ? tx('pickNone') : tx('pickAll')),
         h('button', { class: 'btn sm p', disabled: !sel.length || undefined, onclick: () => recordResults(sel) }, `${tx('recordResults')}${sel.length ? ' (' + sel.length + ')' : ''}`)] : [] }),
@@ -401,12 +402,12 @@ function showAsg(a: Asg) {
     try { await rpc('trn_set_status', { p_id: a.id, p_status: status, p_note: why.value }); close(); toast(tx('saved')); await refresh(); } catch { /* shown */ }
   };
   const { close } = sheet(`${a.course_code} · ${a.full_name}`, [h('dl', { class: 'dl' }, rows.filter(([, v]) => v).flatMap(([k, v]) => [h('dt', null, k), h('dd', null, v as string)])),
-    isAdmin() ? field(tx('whyChange'), why, { full: true }) : null] as Node[], [
+    may('assignment.manage') ? field(tx('whyChange'), why, { full: true }) : null] as Node[], [
     a.status === 'assigned' ? h('button', { type: 'button', class: 'btn p', onclick: () => { close(); recordResults([a]); } }, tx('recordResults')) : null,
-    isAdmin() && a.status === 'assigned' ? h('button', { type: 'button', class: 'btn', onclick: () => act('waived') }, tx('waive')) : null,
-    isAdmin() && a.status === 'assigned' ? h('button', { type: 'button', class: 'btn d', onclick: () => act('cancelled') }, tx('cancelAsg')) : null,
-    isAdmin() && a.status !== 'assigned' ? h('button', { type: 'button', class: 'btn', onclick: () => act('assigned') }, tx('reopen')) : null,
-    isAdmin() ? h('button', { type: 'button', class: 'btn d ghost', onclick: () => { close(); delRecord(a); } }, tx('delete')) : null,
+    may('assignment.manage') && a.status === 'assigned' ? h('button', { type: 'button', class: 'btn', onclick: () => act('waived') }, tx('waive')) : null,
+    may('assignment.manage') && a.status === 'assigned' ? h('button', { type: 'button', class: 'btn d', onclick: () => act('cancelled') }, tx('cancelAsg')) : null,
+    may('assignment.manage') && a.status !== 'assigned' ? h('button', { type: 'button', class: 'btn', onclick: () => act('assigned') }, tx('reopen')) : null,
+    may('course.edit') ? h('button', { type: 'button', class: 'btn d ghost', onclick: () => { close(); delRecord(a); } }, tx('delete')) : null,
   ].filter((b): b is HTMLButtonElement => Boolean(b)) as Node[]);
 }
 
@@ -475,7 +476,7 @@ function licencesView() {
   return [
     h('div', { class: 'ptabs' }, tabs.map(([k, l]) => h('button', { class: lTab === k ? 'on' : '', onclick: () => { lTab = k; render(); } }, l, h('span', { class: 'n' }, String(g[k].length))))),
     h('div', { class: 'banner info' }, tx('licHelp')),
-    isAdmin() ? h('div', { class: 'filters' }, h('span', { class: 'sm' }, tx('remindBefore')), days, h('span', { class: 'sm' }, tx('daysWord')),
+    may('settings') ? h('div', { class: 'filters' }, h('span', { class: 'sm' }, tx('remindBefore')), days, h('span', { class: 'sm' }, tx('daysWord')),
       h('button', { class: 'btn sm', onclick: async () => { if (!(await ensureMfa(root, render))) return;
         try { const v = await rpc<{ remind_days: number }>('trn_settings_save', { p: { remind_days: days.value } }); remindDays = v.remind_days; toast(tx('saved')); await refresh(); } catch { /* shown */ } } }, t('save'))) : null,
     card(null, licList(g[lTab]), { flush: true, acts: [h('button', { class: 'btn sm p', onclick: () => editLic() }, '+ ' + tx('addLicence'))] }),
@@ -501,28 +502,28 @@ function showLic(l: Lic) {
     try { await rpc('trn_licence_check', { p_id: l.id, p_ok: ok, p_note: note.value }); close(); toast(tx('saved')); await refresh(); } catch { /* shown */ }
   };
   const remove = async () => {
-    if (isAdmin()) { if (!note.value.trim()) { toast(tx('sayWhy'), 'err'); return; } if (!(await ensureMfa(root, render))) return; }
+    if (may('licence.remove')) { if (!note.value.trim()) { toast(tx('sayWhy'), 'err'); return; } if (!(await ensureMfa(root, render))) return; }
     try { await rpc('trn_licence_remove', { p_id: l.id, p_note: note.value }); close(); toast(tx('saved')); await refresh(); } catch { /* shown */ }
   };
-  const canCheck = isTeam() && l.status === 'to_check' && !mine;
-  const canEdit = isTeam() && !mine ? LIVE.includes(l.status) : mine && ['to_check', 'rejected'].includes(l.status);
-  const canRemove = isAdmin() ? LIVE.includes(l.status) : mine && ['to_check', 'rejected'].includes(l.status);
+  const canCheck = may('licence.check') && l.status === 'to_check' && !mine;
+  const canEdit = may('licence.edit') && !mine ? LIVE.includes(l.status) : mine && ['to_check', 'rejected'].includes(l.status);
+  const canRemove = may('licence.remove') ? LIVE.includes(l.status) : mine && ['to_check', 'rejected'].includes(l.status);
   const { close } = sheet(licName(l), [
     l.status === 'rejected' ? h('div', { class: 'banner warn' }, `${tx('ls_rejected')}: ${l.check_note ?? ''}`) : null,
     h('dl', { class: 'dl' }, rows.filter(([, v]) => v).flatMap(([k, v]) => [h('dt', null, k), h('dd', null, v as string)])),
-    canCheck || (isAdmin() && canRemove) ? field(tx('whyChange2'), note, { full: true }) : null] as Node[], [
+    canCheck || (may('licence.remove') && canRemove) ? field(tx('whyChange2'), note, { full: true }) : null] as Node[], [
     l.file_path ? h('button', { type: 'button', class: 'btn', onclick: () => openLicFile(l.file_path!) }, tx('openFile')) : null,
     canCheck ? h('button', { type: 'button', class: 'btn p', onclick: () => check(true) }, tx('accept')) : null,
     canCheck ? h('button', { type: 'button', class: 'btn d', onclick: () => check(false) }, tx('turnDown')) : null,
     canEdit ? h('button', { type: 'button', class: 'btn', onclick: () => { close(); editLic(l); } }, t('edit')) : null,
-    l.status === 'verified' && (isTeam() || mine) ? h('button', { type: 'button', class: 'btn', onclick: () => { close(); editLic(undefined, l); } }, tx('renew')) : null,
-    canRemove ? h('button', { type: 'button', class: 'btn ghost', onclick: remove }, mine && !isAdmin() ? tx('withdraw') : tx('removeLic')) : null,
+    l.status === 'verified' && (may('licence.edit') || mine) ? h('button', { type: 'button', class: 'btn', onclick: () => { close(); editLic(undefined, l); } }, tx('renew')) : null,
+    canRemove ? h('button', { type: 'button', class: 'btn ghost', onclick: remove }, mine && !may('licence.remove') ? tx('withdraw') : tx('removeLic')) : null,
   ].filter((b): b is HTMLButtonElement => Boolean(b)) as Node[]);
 }
 
 function editLic(l?: Lic, renews?: Lic) {
   const base = l ?? renews;
-  const forOthers = isTeam();
+  const forOthers = may('licence.edit');
   const who = h('select', { disabled: base ? true : undefined }, people.map((p) => opt(p.id, `${p.full_name}${p.employee_no ? ' · ' + p.employee_no : ''}`, p.id === (base?.employee_id ?? myId())))) as HTMLSelectElement;
   const name = h('input', { required: true, value: base?.name ?? '', list: 'trn-lic-names' }) as HTMLInputElement;
   const names = h('datalist', { id: 'trn-lic-names' }, [...new Set(lics.map((x) => x.name))].map((n) => h('option', { value: n })));
@@ -589,7 +590,7 @@ function pinCheckIn(s: Ses) {
   });
   pin.focus();
 }
-const toClose = () => (isTeam() ? sess.filter((s) => s.status === 'planned' && s.ends_at < nowIso()) : []);
+const toClose = () => (may('session.run') ? sess.filter((s) => s.status === 'planned' && s.ends_at < nowIso()) : []);
 
 function sesList(list: Ses[]) {
   if (!list.length) return h('div', { class: 'empty' }, tx('noSessions'));
@@ -981,7 +982,7 @@ function resTile(r: Res) {
     h('button', { class: 'btn sm', onclick: () => openRes(r) }, tx('openRes')),
     r.needs_my_ack ? h('button', { class: seen ? 'btn sm p' : 'btn sm', onclick: () => ackRes(r) }, tx('iHaveRead')) : null,
     isTeam() && r.ack_scope !== 'none' ? h('button', { class: 'btn sm ghost', onclick: () => whoRead(r) }, tx('whoRead')) : null,
-    isAdmin() ? h('button', { class: 'btn sm ghost', onclick: () => editResource(r) }, t('edit')) : null);
+    may('resource.edit') ? h('button', { class: 'btn sm ghost', onclick: () => editResource(r) }, t('edit')) : null);
 }
 
 function centerView() {
@@ -989,7 +990,7 @@ function centerView() {
   const search = h('input', { type: 'search', placeholder: tx('searchCenter'), value: cq }) as HTMLInputElement;
   search.addEventListener('change', () => { cq = search.value; render(); });
   const lc = libCourses().filter((c) => matches(`${c.title} ${c.title_th ?? ''} ${c.description ?? ''}`, c.category));
-  const lp = paths.filter((p) => (p.active || isAdmin()) && matches(`${p.title} ${p.title_th ?? ''}`, ''));
+  const lp = paths.filter((p) => (p.active || may('course.edit')) && matches(`${p.title} ${p.title_th ?? ''}`, ''));
   const lr = resources.filter((r) => matches(`${r.title} ${r.title_th ?? ''} ${r.description ?? ''}`, r.category));
   const feat = [...courses.filter((c) => c.featured && c.active && hasLearning(c)).map(courseTile), ...paths.filter((p) => p.featured && p.active).map(pathTile), ...resources.filter((r) => r.featured && r.active).map(resTile)];
   const due = myAcksDue();
@@ -1004,11 +1005,11 @@ function centerView() {
     h('div', { class: 'filters' }, search, cTab !== 'paths' ? h('select', { onchange: (e: Event) => { cCat = (e.target as HTMLSelectElement).value; render(); } },
       opt('', tx('allCats'), !cCat), CATS.map((k) => opt(k, tx(('cat_' + k) as TKey), k === cCat))) : null),
     cTab === 'courses' ? card(null, lc.length ? h('ul', { class: 'list' }, lc.map(courseTile)) : h('div', { class: 'empty' }, tx('noLibCourses')), { flush: true,
-      acts: isAdmin() ? [h('span', { class: 'xs mut' }, tx('libHelpAdmin'))] : [] })
+      acts: may('resource.edit') ? [h('span', { class: 'xs mut' }, tx('libHelpAdmin'))] : [] })
       : cTab === 'paths' ? card(null, lp.length ? h('ul', { class: 'list' }, lp.map(pathTile)) : h('div', { class: 'empty' }, tx('noPaths')), { flush: true,
-        acts: isAdmin() ? [h('button', { class: 'btn sm p', onclick: () => editPath() }, '+ ' + tx('newPath'))] : [] })
+        acts: may('course.edit') ? [h('button', { class: 'btn sm p', onclick: () => editPath() }, '+ ' + tx('newPath'))] : [] })
       : card(null, lr.length ? h('ul', { class: 'list' }, lr.map(resTile)) : h('div', { class: 'empty' }, tx('noResources')), { flush: true,
-        acts: isAdmin() ? [h('button', { class: 'btn sm p', onclick: () => editResource() }, '+ ' + tx('newResource'))] : [] }),
+        acts: may('resource.edit') ? [h('button', { class: 'btn sm p', onclick: () => editResource() }, '+ ' + tx('newResource'))] : [] }),
   ];
   requestAnimationFrame(() => document.querySelectorAll<HTMLElement>('.bar i').forEach((i) => { i.style.width = (i.dataset.w ?? '0') + '%'; }));
   return out;
@@ -1020,13 +1021,13 @@ function pathView(p: Path) {
   const prs = rules.filter((r) => (r as Rule & { path_id?: string | null }).path_id === p.id);
   return [
     h('div', { class: 'filters' }, h('button', { class: 'btn', onclick: () => { pathOpen = null; render(); } }, '← ' + tx('center')),
-      isAdmin() ? h('button', { class: 'btn', onclick: () => editPath(p) }, t('edit')) : null,
-      isAdmin() && p.active ? h('button', { class: 'btn', onclick: () => editRule(p) }, '+ ' + tx('givePath')) : null),
+      may('course.edit') ? h('button', { class: 'btn', onclick: () => editPath(p) }, t('edit')) : null,
+      may('rule.edit') && p.active ? h('button', { class: 'btn', onclick: () => editRule(p) }, '+ ' + tx('givePath')) : null),
     card(rTitle(p), [p.description ? h('p', { class: 'pre' }, p.description) : null, h('div', { class: 'sm' }, `${pr.done}/${pr.total} ${tx('coursesDone')}`)] as Node[]),
     card(tx('cCourses'), h('ol', { class: 'list' }, cs.map((c, i) => { const st = myCourseState(c); return h('li', { class: 'r', onclick: () => openCourse(c) },
       h('div', { class: 'grow' }, h('div', null, `${i + 1}. `, h('b', null, cTitle(c))), h('div', { class: 'xs mut' }, [c.hours ? `${c.hours} ${tx('hoursShort')}` : null, c.questions_n ? tx('hasQuiz') : null].filter(Boolean).join(' · '))),
       h('span', { class: `pill ${st.tone}` }, st.label)); })), { flush: true }),
-    isTeam() ? card(`${tx('rules')} (${prs.length})`, prs.length ? h('ul', { class: 'list' }, prs.map((r) => h('li', { class: isAdmin() ? 'r' : '', onclick: isAdmin() ? () => editRule(p, r) : undefined },
+    isTeam() ? card(`${tx('rules')} (${prs.length})`, prs.length ? h('ul', { class: 'list' }, prs.map((r) => h('li', { class: may('rule.edit') ? 'r' : '', onclick: may('rule.edit') ? () => editRule(p, r) : undefined },
       h('div', { class: 'grow' }, h('div', null, scopeText(r)), h('div', { class: 'xs mut' }, `${tx('dueWithin')} ${r.due_days} ${tx('daysWord')} · ${r.assigned_n} ${tx('assignedN')}`))))) : h('div', { class: 'empty' }, tx('noPathRules')), { flush: true }) : null,
   ];
 }
@@ -1237,7 +1238,7 @@ function reportsView() {
       return h('li', null, h('div', { class: 'grow' }, h('div', null, h('b', null, `${c.code} · ${cTitle(c)}`)),
         h('div', { class: 'xs mut' }, [g ? `${g.done}/${g.due} · ${rpct(g)}%` : tx('repNobodyDue'),
           last ? `${tx('repLastSent')} ${fmtDateTime(last.sent_at, lang)} (${last.summary.completed}/${last.summary.expected})${last.sent_by_name ? ' · ' + last.sent_by_name : ' · ' + tx('repMonthly')}` : tx('repNotSent')].join(' · '))),
-        isAdmin() && g ? h('button', { class: 'btn sm', onclick: () => sendAwareness(c) }, tx('repSend')) : null);
+        may('awareness.send') && g ? h('button', { class: 'btn sm', onclick: () => sendAwareness(c) }, tx('repSend')) : null);
     })), { flush: true, acts: [h('span', { class: 'xs mut' }, tx('repAwarenessHelp'))] }) : null,
     card(tx('repByUnit'), byUnit.length ? aggTable(byUnit, tx('unit')) : h('div', { class: 'empty' }, tx('nothing')), { flush: true, acts: byUnit.length ? [h('button', { class: 'btn sm', onclick: () => aggCsv('training-by-unit', 'unit', byUnit) }, 'CSV')] : [] }),
     card(tx('repByCourse'), byCourse.length ? aggTable(byCourse, tx('course')) : h('div', { class: 'empty' }, tx('nothing')), { flush: true, acts: byCourse.length ? [h('button', { class: 'btn sm', onclick: () => aggCsv('training-by-course', 'course', byCourse) }, 'CSV')] : [] }),
