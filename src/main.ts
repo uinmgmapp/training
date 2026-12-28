@@ -800,6 +800,7 @@ function editorView(c: Course) {
     onPreview: () => { closeEditor(); lessonEdit = null; openCourse(c); },
     onSaved: async () => { lessonData.delete(c.id); await loadAll(); const ls = lessonOf(c.id) ? await loadLesson(c.id) : null; lessonData.set(c.id, ls); render(); },
     rerender: render,
+    readPdf: async (f, on) => (await import('./slidepdf')).pdfPages(f, on),
   });
 }
 
